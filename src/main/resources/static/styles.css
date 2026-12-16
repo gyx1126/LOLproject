@@ -1,0 +1,108 @@
+:root {
+    color-scheme: dark;
+    font-family: system-ui, "Microsoft YaHei", sans-serif;
+    background: #111816;
+    color: #eef3ee;
+}
+
+body {
+    margin: 0;
+}
+
+main {
+    max-width: 780px;
+    margin: 0 auto;
+    padding: clamp(24px, 7vw, 72px) 20px;
+}
+
+header {
+    margin-bottom: 28px;
+}
+
+h1, h2 {
+    margin: 0 0 12px;
+}
+
+h1 {
+    font-size: clamp(28px, 5vw, 40px);
+}
+
+h2 {
+    font-size: 20px;
+}
+
+p {
+    color: #b5c5bb;
+    margin: 12px 0 0;
+}
+
+.panel {
+    margin-top: 16px;
+    padding: clamp(16px, 4vw, 24px);
+    border: 1px solid #36483d;
+    border-radius: 12px;
+    background: #1b2721;
+}
+
+label {
+    display: block;
+    margin: 10px 0 8px;
+}
+
+.row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+input, button {
+    font: inherit;
+    padding: 8px 12px;
+    border-radius: 6px;
+}
+
+input {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    border: 1px solid #66786d;
+    background: #131c17;
+}
+
+button {
+    border: 1px solid transparent;
+    color: #142319;
+    background: #addeb7;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+button:disabled {
+    color: #c3cec6;
+    background: #46584c;
+    cursor: default;
+}
+
+:focus-visible {
+    outline: 2px solid #b8ecc2;
+    outline-offset: 3px;
+}
+
+video {
+    display: block;
+    width: 100%;
+    max-height: 64vh;
+    aspect-ratio: 16 / 9;
+    background: #0c120e;
+}
+
+progress {
+    width: 100%;
+    margin-top: 12px;
+    accent-color: #addeb7;
+}
+
+#seek-status:empty {
+    margin: 0;
+}

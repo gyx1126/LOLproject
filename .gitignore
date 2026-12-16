@@ -1,0 +1,7 @@
+/.local-tools/
+/data/
+/target/
+*.mp4
+*.mkv
+*.mov
+*.webm

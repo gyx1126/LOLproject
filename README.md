@@ -1,0 +1,24 @@
+# 英雄联盟赛后录像复盘助手
+
+当前版本支持在本地导入、播放和定位录像。第一阶段面向上单视角，后续会在播放器旁展示带时间戳的 AI 复盘建议。
+
+## 在 Windows 上运行
+
+1. 在项目目录双击 `start.cmd`。启动时需要 Java 21 和 Maven 3.9。启动脚本优先使用项目内 `.local-tools` 中的工具，也可以使用系统已安装的工具。
+2. 等终端显示应用已启动，再打开 [本地复盘页面](http://127.0.0.1:8080)。
+3. 选择一个 MP4 录像，点击「导入」。录像可以直接播放，也可以输入 `05:40` 这样的录像时间再点击「跳转」。
+
+建议录制 H.264 编码的 MP4。每个文件最大 4 GB。导入后会在项目的 `data/replays` 文件夹保存一份副本，该目录已从 Git 排除。初次构建需要下载 Java 项目的依赖。
+
+## 开发与测试
+
+后端使用 Java 21 和 Spring Boot，页面使用 HTML、CSS 和 JavaScript。服务仅监听本机地址 `127.0.0.1`。
+
+系统已安装 Java 和 Maven 时，在项目根目录运行 `mvn test`。如果使用项目内的工具，在 PowerShell 执行以下命令。
+
+```powershell
+$env:JAVA_HOME = (Resolve-Path .\.local-tools\jdk).Path
+& .\.local-tools\maven\bin\mvn.cmd "-Dmaven.repo.local=$PWD\.local-tools\m2" test
+```
+
+测试覆盖网页访问、录像上传、视频字节范围请求、文件大小限制和错误输入。

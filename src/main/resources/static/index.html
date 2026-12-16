@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>英雄联盟录像复盘</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/replay.js"></script>
+</head>
+<body>
+<main>
+    <header>
+        <h1>英雄联盟录像复盘</h1>
+        <p>导入上单视角录像，回看对线中的关键时刻。</p>
+    </header>
+    <section class="panel" aria-labelledby="import-heading">
+        <h2 id="import-heading">导入录像</h2>
+        <form id="import-form">
+            <label for="video-file">MP4 录像（最大 4 GB）</label>
+            <div class="row">
+                <input id="video-file" name="video" type="file" accept=".mp4" required>
+                <button id="import-button" type="submit">导入</button>
+            </div>
+        </form>
+        <progress id="upload-progress" aria-label="导入进度" max="100" hidden></progress>
+        <p id="import-status" role="status">录像保存在本机。</p>
+    </section>
+    <section class="panel" id="playback" aria-labelledby="playback-heading" hidden>
+        <h2 id="playback-heading">回看录像</h2>
+        <video id="video" controls playsinline preload="metadata"></video>
+        <form id="seek-form">
+            <label for="timestamp">录像时间</label>
+            <div class="row">
+                <input id="timestamp" placeholder="05:40" aria-describedby="seek-help" required>
+                <button id="seek-button" type="submit" disabled>跳转</button>
+            </div>
+            <p id="seek-help">输入分钟和秒，例如 05:40。</p>
+            <p id="seek-status" role="status"></p>
+        </form>
+    </section>
+</main>
+</body>
+</html>
