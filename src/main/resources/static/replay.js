@@ -9,6 +9,12 @@ const seekForm = document.querySelector("#seek-form");
 const timestamp = document.querySelector("#timestamp");
 const seekButton = document.querySelector("#seek-button");
 const seekStatus = document.querySelector("#seek-status");
+const frameButton = document.querySelector("#frame-button");
+const frameStatus = document.querySelector("#frame-status");
+const framePreview = document.querySelector("#frame-preview");
+let replayId;
+let frameRequest;
+let frameUrl;
 
 importForm.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -43,6 +49,12 @@ importForm.addEventListener("submit", (event) => {
         importStatus.textContent = `已导入 ${file.name}。`;
         seekButton.disabled = true;
         seekStatus.textContent = "";
+        frameRequest?.abort();
+        frameRequest = undefined;
+        clearFrame();
+        frameStatus.textContent = "";
+        frameButton.disabled = true;
+        replayId = request.response.id;
         playback.hidden = false;
         video.src = request.response.videoUrl;
     });
@@ -72,6 +84,10 @@ video.addEventListener("error", () => {
     seekStatus.textContent = "浏览器无法播放该录像。请尝试使用 H.264 编码的 MP4。";
 });
 
+for (const event of ["loadeddata", "seeking", "seeked", "emptied", "error"]) {
+    video.addEventListener(event, updateFrameButton);
+}
+
 seekForm.addEventListener("submit", (event) => {
     event.preventDefault();
     if (seekButton.disabled) {
@@ -91,3 +107,50 @@ seekForm.addEventListener("submit", (event) => {
     video.currentTime = seconds;
     seekStatus.textContent = `已跳转到 ${value}。`;
 });
+
+frameButton.addEventListener("click", async () => {
+    video.pause();
+    const atMs = Math.round(video.currentTime * 1000);
+    const minutes = String(Math.floor(atMs / 60000)).padStart(2, "0");
+    const seconds = ((atMs % 60000) / 1000).toFixed(3).padStart(6, "0");
+    const position = `${minutes}:${seconds}`;
+    const request = new AbortController();
+    frameRequest = request;
+    updateFrameButton();
+    clearFrame();
+    frameStatus.textContent = `正在提取 ${position} 的画面…`;
+    try {
+        const response = await fetch(`/api/replays/${encodeURIComponent(replayId)}/frame?atMs=${atMs}`, {
+            signal: request.signal,
+        });
+        if (!response.ok) {
+            const error = await response.json().catch(() => null);
+            throw new Error(error?.detail ?? "抽帧失败，请重试。");
+        }
+        const png = await response.blob();
+        if (frameRequest !== request) return;
+        frameUrl = URL.createObjectURL(png);
+        framePreview.src = frameUrl;
+        framePreview.hidden = false;
+        frameStatus.textContent = `录像 ${position}`;
+    } catch (error) {
+        if (frameRequest === request) frameStatus.textContent = error.message;
+    } finally {
+        if (frameRequest === request) {
+            frameRequest = undefined;
+            updateFrameButton();
+        }
+    }
+});
+
+function updateFrameButton() {
+    frameButton.disabled = !replayId || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA
+        || video.seeking || Boolean(video.error) || Boolean(frameRequest);
+}
+
+function clearFrame() {
+    framePreview.hidden = true;
+    framePreview.removeAttribute("src");
+    if (frameUrl) URL.revokeObjectURL(frameUrl);
+    frameUrl = undefined;
+}

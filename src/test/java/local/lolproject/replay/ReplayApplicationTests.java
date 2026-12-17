@@ -1,12 +1,20 @@
 package local.lolproject.replay;
 
+import java.awt.Color;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.core.io.ByteArrayResource;
@@ -20,6 +28,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.util.LinkedMultiValueMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.servlet.multipart.max-file-size=1KB",
@@ -38,6 +47,9 @@ class ReplayApplicationTests {
     @Autowired
     TestRestTemplate client;
 
+    @Value("${replay.ffmpeg:}")
+    String configuredFfmpeg;
+
     @Test
     void servesTheReplayPage() {
         ResponseEntity<byte[]> page = client.getForEntity("/", byte[].class);
@@ -45,7 +57,7 @@ class ReplayApplicationTests {
         assertThat(page.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(page.getBody()).isNotNull();
         assertThat(new String(page.getBody(), StandardCharsets.UTF_8))
-                .contains("英雄联盟录像复盘", "/replay.js", "id=\"video-file\"");
+                .contains("英雄联盟录像复盘", "/replay.js", "id=\"video-file\"", "id=\"frame-button\"");
         assertThat(client.getForEntity("/replay.js", String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
@@ -89,6 +101,72 @@ class ReplayApplicationTests {
         String url = "/api/replays/" + UUID.randomUUID() + "/video";
 
         assertThat(client.getForEntity(url, byte[].class).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void rejectsNegativeFrameTimesAndUnknownReplays() {
+        String url = "/api/replays/" + UUID.randomUUID() + "/frame?atMs=";
+
+        assertThat(client.getForEntity(url + "-1", String.class).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(client.getForEntity(url + "0", String.class).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void extractsTheFrameVisibleAtAndBeforeTheColorChange() throws IOException, InterruptedException {
+        String ffmpeg = requireFfmpeg();
+        UUID id = UUID.randomUUID();
+        assertThat(runFfmpeg(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=red:s=32x32:r=10:d=1",
+                "-f", "lavfi", "-i", "color=blue:s=32x32:r=10:d=1", "-filter_complex", "concat=n=2:v=1:a=0",
+                "-c:v", "mpeg4", replayDirectory.resolve(id + ".mp4").toString())).isTrue();
+
+        String url = "/api/replays/" + id + "/frame?atMs=";
+        assertThat(frameColorAt(url + "0").getRed()).isGreaterThan(200);
+        assertThat(frameColorAt(url + "999").getRed()).isGreaterThan(200);
+        assertThat(frameColorAt(url + "1000").getBlue()).isGreaterThan(200);
+        assertThat(client.getForEntity(url + "5000", String.class).getStatusCode())
+                .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+    }
+
+    @Test
+    void canExtractAtZeroWhenTheVideoTrackStartsLater() throws IOException, InterruptedException {
+        String ffmpeg = requireFfmpeg();
+        UUID id = UUID.randomUUID();
+        assertThat(runFfmpeg(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=red:s=32x32:r=10:d=1",
+                "-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono:d=1", "-vf", "setpts=PTS+0.2/TB",
+                "-c:v", "mpeg4", "-c:a", "aac", replayDirectory.resolve(id + ".mp4").toString())).isTrue();
+
+        assertThat(frameColorAt("/api/replays/" + id + "/frame?atMs=0").getRed()).isGreaterThan(200);
+    }
+
+    private Color frameColorAt(String url) throws IOException {
+        ResponseEntity<byte[]> response = client.getForEntity(url, byte[].class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getFirst(HttpHeaders.CONTENT_TYPE)).isEqualTo("image/png");
+        assertThat(response.getBody()).isNotEmpty();
+        return new Color(ImageIO.read(new ByteArrayInputStream(response.getBody())).getRGB(10, 10));
+    }
+
+    private String requireFfmpeg() throws InterruptedException {
+        String ffmpeg = FfmpegFrameExtractor.resolveExecutable(configuredFfmpeg);
+        try {
+            assumeTrue(runFfmpeg(ffmpeg, "-version"), "FFmpeg is needed for the extraction integration test");
+        } catch (IOException missingExecutable) {
+            assumeTrue(false, "FFmpeg is needed for the extraction integration test");
+        }
+        return ffmpeg;
+    }
+
+    private boolean runFfmpeg(String executable, String... options) throws IOException, InterruptedException {
+        var command = new ArrayList<String>();
+        command.add(executable);
+        command.addAll(List.of(options));
+        Process process = new ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+        if (!process.waitFor(15, TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+            return false;
+        }
+        return process.exitValue() == 0;
     }
 
     private ResponseEntity<String> upload(String filename, byte[] contents) {

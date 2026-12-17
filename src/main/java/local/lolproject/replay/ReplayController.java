@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -23,15 +24,18 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/replays")
 class ReplayController {
 
     private final Path directory;
+    private final FfmpegFrameExtractor frames;
 
-    ReplayController(@Value("${replay.directory}") String directory) {
+    ReplayController(@Value("${replay.directory}") String directory, FfmpegFrameExtractor frames) {
         this.directory = Path.of(directory).toAbsolutePath().normalize();
+        this.frames = frames;
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -65,6 +69,26 @@ class ReplayController {
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType("video/mp4"))
                 .body(new FileSystemResource(path));
+    }
+
+    @GetMapping("/{id}/frame")
+    ResponseEntity<byte[]> frame(@PathVariable UUID id, @RequestParam long atMs) throws IOException {
+        if (atMs < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "录像时间不能小于零。");
+        }
+        Path path = replayPath(id);
+        if (!Files.isRegularFile(path)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到这段录像。");
+        }
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .contentType(MediaType.IMAGE_PNG)
+                .body(frames.extract(path, atMs));
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    ProblemDetail requestFailed(ResponseStatusException failure) {
+        return failure.getBody();
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
