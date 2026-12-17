@@ -10,13 +10,13 @@
 | 选择下一步、执行测试和交付 | [开发步骤](docs/步骤.md) |
 | 本机启动和测试命令 | [使用说明](README.md) |
 
-改动时同步更新相关测试。交付前从用户入口验收，记录结果，再提交该次改动。可演示版本沿用私有仓库的版本标签。需求或方案变化时更新对应标准文件。
+改动时同步更新相关测试。交付前从用户入口验收，记录结果，再提交该次改动。可演示版本沿用仓库的版本标签。需求或方案变化时更新对应标准文件。
 
 ## Git 提交与推送
 
 提交前检查本仓库的 `user.name` 和 `user.email`。使用 `gyx1126` 和用户为本仓库配置的 GitHub 提交邮箱。若身份缺失，先确认配置。
 
-推送前用 `git remote get-url --push origin` 核对目标是 [gyx1126/LOLproject](https://github.com/gyx1126/LOLproject)。按开发步骤验收后，将待发布的改动推送到该私有仓库。
+推送前用 `git remote get-url --push origin` 核对目标是 [gyx1126/LOLproject](https://github.com/gyx1126/LOLproject)。按开发步骤验收后，将待发布的改动推送到该仓库。
 
 ## 每日日志
 

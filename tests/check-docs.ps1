@@ -11,6 +11,14 @@ foreach ($requirement in @('user.name', 'user.email', 'git remote get-url --push
         throw "缺少 Git 提交和推送指引 $requirement"
     }
 }
+$readme = Get-Content -LiteralPath (Join-Path $root 'README.md') -Raw -Encoding utf8
+if (-not $readme.Contains('[gyx1126](https://github.com/gyx1126)') -or -not $readme.Contains('](LICENSE)')) {
+    throw 'README 缺少项目署名或许可证链接'
+}
+$license = Get-Content -LiteralPath (Join-Path $root 'LICENSE') -Raw -Encoding utf8
+if ($license -notmatch '(?m)^MIT License\s*$' -or $license -notmatch '(?m)^Copyright \(c\) \d{4} gyx1126\s*$') {
+    throw 'MIT 许可证缺少标题或版权署名'
+}
 $logs = @(Get-ChildItem -LiteralPath (Join-Path $root '开发日志') -Filter '*.md' -File)
 if ($logs.Count -eq 0) { throw '缺少首份日志' }
 foreach ($log in $logs) {
