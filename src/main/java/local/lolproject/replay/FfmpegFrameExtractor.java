@@ -1,11 +1,15 @@
 package local.lolproject.replay;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -62,49 +66,62 @@ class FfmpegFrameExtractor {
         // Keep the frame displayed at the requested time, including a frame that starts there.
         String inclusiveEnd = BigDecimal.valueOf((atMs - startMs) * 1000 + 1, 6).toPlainString();
         String filter = "settb=1/1000000,trim=end=" + inclusiveEnd + ",reverse";
-        Path output = Files.createTempFile(replay.getParent(), "frame-", ".png");
-        try {
-            int exitCode = render(replay, startMs, filter, output);
-            if (exitCode == 0 && startMs == 0 && Files.size(output) == 0) {
-                // A video track can start slightly after the container timeline does.
-                exitCode = render(replay, 0, "null", output);
-            }
-            if (exitCode != 0 || Files.size(output) == 0) {
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "该录像时间没有可提取的画面。");
-            }
-            return Files.readAllBytes(output);
-        } finally {
-            Files.deleteIfExists(output);
+        byte[] png = render(replay, startMs, filter);
+        if (startMs == 0 && png.length == 0) {
+            // A video track can start slightly after the container timeline does.
+            png = render(replay, 0, "null");
         }
+        if (png.length == 0) {
+            throw unreadableFrame();
+        }
+        return png;
     }
 
-    private int render(Path replay, long startMs, String filter, Path output) {
-        Process process = null;
+    private byte[] render(Path replay, long startMs, String filter) throws IOException {
+        Process process;
         try {
-            try {
-                process = new ProcessBuilder(executable, "-nostdin", "-v", "error",
-                        "-ss", BigDecimal.valueOf(startMs, 3).toPlainString(),
-                        "-protocol_whitelist", "file,pipe", "-f", "mov", "-i", replay.toString(),
-                        "-map", "0:v:0", "-vf", filter, "-frames:v", "1",
-                        "-c:v", "png", "-f", "image2pipe", "pipe:1")
-                        .redirectOutput(output.toFile())
-                        .redirectError(ProcessBuilder.Redirect.DISCARD)
-                        .start();
-            } catch (IOException unavailable) {
-                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "无法启动本机 FFmpeg，请检查安装。", unavailable);
+            process = new ProcessBuilder(executable, "-nostdin", "-v", "error",
+                    "-ss", BigDecimal.valueOf(startMs, 3).toPlainString(),
+                    "-protocol_whitelist", "file,pipe", "-f", "mov", "-i", replay.toString(),
+                    "-map", "0:v:0", "-vf", filter, "-frames:v", "1",
+                    "-c:v", "png", "-f", "image2pipe", "pipe:1")
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+        } catch (IOException unavailable) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "无法启动本机 FFmpeg，请检查安装。", unavailable);
+        }
+        FutureTask<byte[]> output = new FutureTask<>(() -> {
+            try (InputStream stream = process.getInputStream()) {
+                return stream.readAllBytes();
             }
+        });
+        // Drain stdout while FFmpeg is running so a full pipe cannot block the decoder.
+        Thread.ofVirtual().name("frame-png-reader").start(output);
+        try {
             if (!process.waitFor(15, TimeUnit.SECONDS)) {
                 throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "抽帧超时，请重试。");
             }
-            return process.exitValue();
+            if (process.exitValue() != 0) {
+                throw unreadableFrame();
+            }
+            return output.get(5, TimeUnit.SECONDS);
+        } catch (TimeoutException timeout) {
+            throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "读取抽帧结果超时，请重试。", timeout);
+        } catch (ExecutionException failure) {
+            throw new IOException("无法读取抽帧结果。", failure.getCause());
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "抽帧任务已中断。", interrupted);
         } finally {
-            if (process != null && process.isAlive()) {
+            if (process.isAlive()) {
                 process.destroyForcibly();
                 process.onExit().join();
             }
+            output.cancel(true);
         }
+    }
+
+    private ResponseStatusException unreadableFrame() {
+        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "该录像时间没有可提取的画面。");
     }
 }

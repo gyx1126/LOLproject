@@ -18,11 +18,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 class FrameJobController {
-    private final ReplayFiles replays;
     private final FrameJobs jobs;
 
-    FrameJobController(ReplayFiles replays, FrameJobs jobs) {
-        this.replays = replays;
+    FrameJobController(FrameJobs jobs) {
         this.jobs = jobs;
     }
 
@@ -31,8 +29,8 @@ class FrameJobController {
         if (atMs < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "录像时间不能小于零。");
         }
-        JobView view = JobView.from(jobs.submit(replays.require(replayId), atMs));
-        HttpStatus status = view.state() == FrameJobs.State.SUCCEEDED ? HttpStatus.OK : HttpStatus.ACCEPTED;
+        JobView view = JobView.from(jobs.submit(replayId, atMs));
+        HttpStatus status = view.state() == FrameJob.State.SUCCEEDED ? HttpStatus.OK : HttpStatus.ACCEPTED;
         return ResponseEntity.status(status).location(view.statusUrl()).cacheControl(CacheControl.noStore()).body(view);
     }
 
@@ -43,11 +41,7 @@ class FrameJobController {
 
     @GetMapping("/api/frame-jobs/{id}/result")
     ResponseEntity<byte[]> result(@PathVariable UUID id) {
-        FrameJobs.Job job = jobs.get(id);
-        if (job.state() != FrameJobs.State.SUCCEEDED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "任务还没有可用画面。");
-        }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_PNG).body(job.png());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_PNG).body(jobs.result(id));
     }
 
     @ExceptionHandler(ResponseStatusException.class)
@@ -55,10 +49,10 @@ class FrameJobController {
         return failure.getBody();
     }
 
-    record JobView(UUID id, long atMs, FrameJobs.State state, URI statusUrl, URI resultUrl, String error) {
-        static JobView from(FrameJobs.Job job) {
+    record JobView(UUID id, long atMs, FrameJob.State state, URI statusUrl, URI resultUrl, String error) {
+        static JobView from(FrameJob job) {
             URI statusUrl = URI.create("/api/frame-jobs/" + job.id());
-            URI resultUrl = job.state() == FrameJobs.State.SUCCEEDED ? URI.create(statusUrl + "/result") : null;
+            URI resultUrl = job.state() == FrameJob.State.SUCCEEDED ? URI.create(statusUrl + "/result") : null;
             return new JobView(job.id(), job.atMs(), job.state(), statusUrl, resultUrl, job.error());
         }
     }

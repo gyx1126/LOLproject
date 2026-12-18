@@ -131,11 +131,11 @@ frameButton.addEventListener("click", async () => {
                 ? `录像 ${position} 的任务正在排队…`
                 : `正在后台提取 ${position} 的画面…`;
             await new Promise((next) => setTimeout(next, 500));
-            response = await frameFetch(job.statusUrl, { signal: request.signal });
+            response = await waitForFrameService(job.statusUrl, request.signal);
             job = await response.json();
         }
         if (job.state !== "SUCCEEDED") throw new Error(job.error ?? "抽帧失败，请重试。");
-        response = await frameFetch(job.resultUrl, { signal: request.signal });
+        response = await waitForFrameService(job.resultUrl, request.signal);
         const png = await response.blob();
         if (frameRequest !== request) return;
         frameUrl = URL.createObjectURL(png);
@@ -159,6 +159,23 @@ async function frameFetch(url, options) {
         throw new Error(error?.detail ?? "抽帧失败，请重试。");
     }
     return response;
+}
+
+async function waitForFrameService(url, signal) {
+    const deadline = performance.now() + 30000;
+    while (true) {
+        try {
+            return await frameFetch(url, { signal });
+        } catch (error) {
+            signal.throwIfAborted();
+            if (!(error instanceof TypeError)) throw error;
+            if (performance.now() >= deadline) {
+                throw new Error("本地服务暂未恢复，请启动服务后重新查询画面。");
+            }
+            frameStatus.textContent = "正在等待本地服务恢复…";
+            await new Promise((next) => setTimeout(next, 1000));
+        }
+    }
 }
 
 function updateFrameButton() {

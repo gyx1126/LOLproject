@@ -24,6 +24,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.util.LinkedMultiValueMap;
@@ -36,6 +37,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
         "spring.servlet.multipart.max-file-size=1KB",
         "spring.servlet.multipart.max-request-size=4KB"
 })
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ReplayApplicationTests {
 
     @TempDir
@@ -136,7 +138,7 @@ class ReplayApplicationTests {
         String statusUrl = queued.getHeaders().getLocation().getPath();
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
             FrameJobController.JobView result = client.getForObject(statusUrl, FrameJobController.JobView.class);
-            assertThat(result.state()).isEqualTo(FrameJobs.State.SUCCEEDED);
+            assertThat(result.state()).isEqualTo(FrameJob.State.SUCCEEDED);
         });
         FrameJobController.JobView result = client.getForObject(statusUrl, FrameJobController.JobView.class);
         assertThat(result.atMs()).isEqualTo(1000);
