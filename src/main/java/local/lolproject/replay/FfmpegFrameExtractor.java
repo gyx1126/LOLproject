@@ -18,7 +18,7 @@ class FfmpegFrameExtractor {
     private static final Path PORTABLE_FFMPEG = Path.of(".local-tools", "ffmpeg", "ffmpeg.exe");
 
     private final String executable;
-    private final Semaphore slot = new Semaphore(1);
+    private final Semaphore slot = new Semaphore(1, true);
 
     FfmpegFrameExtractor(@Value("${replay.ffmpeg:}") String configuredExecutable) {
         executable = resolveExecutable(configuredExecutable);
@@ -32,7 +32,22 @@ class FfmpegFrameExtractor {
     }
 
     byte[] extract(Path replay, long atMs) throws IOException {
-        if (!slot.tryAcquire()) {
+        return extract(replay, atMs, 0);
+    }
+
+    byte[] extractQueued(Path replay, long atMs) throws IOException {
+        return extract(replay, atMs, 30);
+    }
+
+    private byte[] extract(Path replay, long atMs, int waitSeconds) throws IOException {
+        boolean acquired;
+        try {
+            acquired = slot.tryAcquire(waitSeconds, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "抽帧任务已中断。", interrupted);
+        }
+        if (!acquired) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "正在抽帧，请稍后重试。");
         }
         try {

@@ -7,7 +7,6 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.UUID;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
@@ -30,11 +29,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/replays")
 class ReplayController {
 
-    private final Path directory;
+    private final ReplayFiles replays;
     private final FfmpegFrameExtractor frames;
 
-    ReplayController(@Value("${replay.directory}") String directory, FfmpegFrameExtractor frames) {
-        this.directory = Path.of(directory).toAbsolutePath().normalize();
+    ReplayController(ReplayFiles replays, FfmpegFrameExtractor frames) {
+        this.replays = replays;
         this.frames = frames;
     }
 
@@ -47,11 +46,13 @@ class ReplayController {
         }
 
         UUID id = UUID.randomUUID();
+        Path target = replays.path(id);
+        Path directory = target.getParent();
         Files.createDirectories(directory);
         Path staged = Files.createTempFile(directory, "upload-", ".part");
         try {
             video.transferTo(staged.toFile());
-            Files.move(staged, replayPath(id));
+            Files.move(staged, target);
         } finally {
             Files.deleteIfExists(staged);
         }
@@ -62,7 +63,7 @@ class ReplayController {
 
     @GetMapping("/{id}/video")
     ResponseEntity<Resource> video(@PathVariable UUID id) {
-        Path path = replayPath(id);
+        Path path = replays.path(id);
         if (!Files.isRegularFile(path)) {
             return ResponseEntity.notFound().build();
         }
@@ -76,10 +77,7 @@ class ReplayController {
         if (atMs < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "录像时间不能小于零。");
         }
-        Path path = replayPath(id);
-        if (!Files.isRegularFile(path)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到这段录像。");
-        }
+        Path path = replays.require(id);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .contentType(MediaType.IMAGE_PNG)
@@ -94,10 +92,6 @@ class ReplayController {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     ProblemDetail uploadTooLarge() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.PAYLOAD_TOO_LARGE, "录像大小超过 4 GB。");
-    }
-
-    private Path replayPath(UUID id) {
-        return directory.resolve(id + ".mp4");
     }
 
     record ImportedReplay(UUID id, URI videoUrl) {}

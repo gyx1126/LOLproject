@@ -5,6 +5,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -28,6 +29,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.util.LinkedMultiValueMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -125,6 +127,25 @@ class ReplayApplicationTests {
         assertThat(frameColorAt(url + "1000").getBlue()).isGreaterThan(200);
         assertThat(client.getForEntity(url + "5000", String.class).getStatusCode())
                 .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+
+        String submitUrl = "/api/replays/" + id + "/frame-jobs?atMs=1000";
+        ResponseEntity<FrameJobController.JobView> queued =
+                client.postForEntity(submitUrl, null, FrameJobController.JobView.class);
+        assertThat(queued.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(queued.getBody()).isNotNull();
+        String statusUrl = queued.getHeaders().getLocation().getPath();
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            FrameJobController.JobView result = client.getForObject(statusUrl, FrameJobController.JobView.class);
+            assertThat(result.state()).isEqualTo(FrameJobs.State.SUCCEEDED);
+        });
+        FrameJobController.JobView result = client.getForObject(statusUrl, FrameJobController.JobView.class);
+        assertThat(result.atMs()).isEqualTo(1000);
+        assertThat(frameColorAt(result.resultUrl().getPath()).getBlue()).isGreaterThan(200);
+
+        ResponseEntity<FrameJobController.JobView> reused =
+                client.postForEntity(submitUrl, null, FrameJobController.JobView.class);
+        assertThat(reused.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(reused.getBody().id()).isEqualTo(result.id());
     }
 
     @Test

@@ -118,15 +118,24 @@ frameButton.addEventListener("click", async () => {
     frameRequest = request;
     updateFrameButton();
     clearFrame();
-    frameStatus.textContent = `正在提取 ${position} 的画面…`;
+    frameStatus.textContent = `正在提交 ${position} 的抽帧任务…`;
     try {
-        const response = await fetch(`/api/replays/${encodeURIComponent(replayId)}/frame?atMs=${atMs}`, {
+        let response = await frameFetch(`/api/replays/${encodeURIComponent(replayId)}/frame-jobs?atMs=${atMs}`, {
+            method: "POST",
             signal: request.signal,
         });
-        if (!response.ok) {
-            const error = await response.json().catch(() => null);
-            throw new Error(error?.detail ?? "抽帧失败，请重试。");
+        let job = await response.json();
+        while (job.state === "QUEUED" || job.state === "RUNNING") {
+            request.signal.throwIfAborted();
+            frameStatus.textContent = job.state === "QUEUED"
+                ? `录像 ${position} 的任务正在排队…`
+                : `正在后台提取 ${position} 的画面…`;
+            await new Promise((next) => setTimeout(next, 500));
+            response = await frameFetch(job.statusUrl, { signal: request.signal });
+            job = await response.json();
         }
+        if (job.state !== "SUCCEEDED") throw new Error(job.error ?? "抽帧失败，请重试。");
+        response = await frameFetch(job.resultUrl, { signal: request.signal });
         const png = await response.blob();
         if (frameRequest !== request) return;
         frameUrl = URL.createObjectURL(png);
@@ -142,6 +151,15 @@ frameButton.addEventListener("click", async () => {
         }
     }
 });
+
+async function frameFetch(url, options) {
+    const response = await fetch(url, options);
+    if (!response.ok) {
+        const error = await response.json().catch(() => null);
+        throw new Error(error?.detail ?? "抽帧失败，请重试。");
+    }
+    return response;
+}
 
 function updateFrameButton() {
     frameButton.disabled = !replayId || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA

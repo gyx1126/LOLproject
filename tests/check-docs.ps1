@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $guide = Get-Content -LiteralPath (Join-Path $root 'codex.md') -Raw -Encoding utf8
-foreach ($path in @('agents.md', 'docs/需求.md', 'docs/技术.md', 'docs/设计.md', 'docs/步骤.md', '开发日志/', 'README.md')) {
+foreach ($path in @('agents.md', 'docs/需求.md', 'docs/技术.md', 'docs/技术选型.md', 'docs/设计.md', 'docs/步骤.md', '开发日志/', 'README.md')) {
     if (-not $guide.Contains("]($path)") -or -not (Test-Path -LiteralPath (Join-Path $root $path))) {
         throw "缺少文档或入口链接 $path"
     }
