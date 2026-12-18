@@ -13,6 +13,8 @@
 
 后台任务与 PNG 结果存入本机 SQLite。服务重启会继续处理未完成任务。页面保持打开时，会在短暂断线后恢复查询。默认数据库位于 `data/replays/frame-jobs.sqlite3`。
 
+对已验证的 1152×720 回放布局，PNG 下方显示血量分档、主画面兵线和小地图视野框的位置。证据不足的字段显示「未知」。[查看样片验收](docs/本地视觉验证.md)
+
 建议录制 H.264 编码的 MP4。每个文件最大 4 GB。导入后会在项目的 `data/replays` 文件夹保存一份副本，该目录已从 Git 排除。初次构建需要下载 Java 项目的依赖。
 
 抽帧需要本机安装 FFmpeg。程序优先读取 `.local-tools/ffmpeg/ffmpeg.exe`，也可以使用 PATH 中的 `ffmpeg`，或在启动前设置 `REPLAY_FFMPEG` 指定可执行文件路径。[下载 FFmpeg](https://ffmpeg.org/download.html)

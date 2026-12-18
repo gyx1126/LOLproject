@@ -111,3 +111,13 @@ progress {
     width: 100%;
     margin-top: 12px;
 }
+
+#frame-observations:not([hidden]) {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 8px 16px;
+}
+
+#frame-observations dd {
+    margin: 0;
+}

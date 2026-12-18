@@ -12,6 +12,7 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 
+import local.lolproject.replay.vision.ReplayVision;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -143,6 +144,10 @@ class ReplayApplicationTests {
         FrameJobController.JobView result = client.getForObject(statusUrl, FrameJobController.JobView.class);
         assertThat(result.atMs()).isEqualTo(1000);
         assertThat(frameColorAt(result.resultUrl().getPath()).getBlue()).isGreaterThan(200);
+        var observation = client.getForEntity(statusUrl + "/observations", ReplayVision.Observation.class);
+        assertThat(observation.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(observation.getBody()).isEqualTo(new ReplayVision.Observation(ReplayVision.Health.UNKNOWN,
+                ReplayVision.Wave.UNKNOWN, ReplayVision.Camera.UNKNOWN));
 
         ResponseEntity<FrameJobController.JobView> reused =
                 client.postForEntity(submitUrl, null, FrameJobController.JobView.class);

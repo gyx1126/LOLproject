@@ -12,6 +12,12 @@ const seekStatus = document.querySelector("#seek-status");
 const frameButton = document.querySelector("#frame-button");
 const frameStatus = document.querySelector("#frame-status");
 const framePreview = document.querySelector("#frame-preview");
+const observations = document.querySelector("#frame-observations");
+const observationLabels = {
+    health: { HIGH: "高", MEDIUM: "中", LOW: "低" },
+    wave: { BOTH: "双方小兵可见", RED_VISIBLE: "红方小兵可见，蓝方未知", BLUE_VISIBLE: "蓝方小兵可见，红方未知" },
+    camera: { UPPER_LEFT: "左上", UPPER_RIGHT: "右上", LOWER_LEFT: "左下", LOWER_RIGHT: "右下" },
+};
 let replayId;
 let frameRequest;
 let frameUrl;
@@ -142,6 +148,7 @@ frameButton.addEventListener("click", async () => {
         framePreview.src = frameUrl;
         framePreview.hidden = false;
         frameStatus.textContent = `录像 ${position}`;
+        await showObservations(job.statusUrl, request);
     } catch (error) {
         if (frameRequest === request) frameStatus.textContent = error.message;
     } finally {
@@ -151,6 +158,21 @@ frameButton.addEventListener("click", async () => {
         }
     }
 });
+
+async function showObservations(statusUrl, request) {
+    let observed = {};
+    try {
+        const response = await frameFetch(`${statusUrl}/observations`, { signal: request.signal });
+        observed = await response.json();
+    } catch {
+        // The preview remains usable when observation data is unavailable.
+    }
+    if (frameRequest !== request) return;
+    for (const [field, labels] of Object.entries(observationLabels)) {
+        document.querySelector(`#${field}-observation`).textContent = labels[observed[field]] ?? "未知";
+    }
+    observations.hidden = false;
+}
 
 async function frameFetch(url, options) {
     const response = await fetch(url, options);
@@ -184,6 +206,7 @@ function updateFrameButton() {
 }
 
 function clearFrame() {
+    observations.hidden = true;
     framePreview.hidden = true;
     framePreview.removeAttribute("src");
     if (frameUrl) URL.revokeObjectURL(frameUrl);

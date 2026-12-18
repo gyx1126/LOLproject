@@ -9,11 +9,24 @@ const assets = path.join(root, ".local-tools", "vision-eval");
 const args = process.argv.slice(2);
 const useCrops = args.includes("--crops");
 const frames = path.resolve(args.find((arg) => arg !== "--crops") ?? path.join(root, "data", "validation-2026-12-17"));
-const samples = [
+const initialSamples = [
     { second: 10, expected: { health: "unknown", wave: "none", camera: "upper_right", gameTime: "00:16" } },
     { second: 149, expected: { health: "high", wave: "both", camera: "upper_left", gameTime: "02:35" } },
     { second: 297, expected: { health: "medium", wave: "both", camera: "upper_left", gameTime: "05:03" } },
 ];
+const labelsFile = args.filter((arg) => arg !== "--crops")[1];
+const samples = labelsFile ? readLabels(labelsFile) : initialSamples;
+
+function readLabels(file) {
+    const rows = readFileSync(file, "utf8").trim().split(/\r?\n/);
+    if (rows.shift() !== "second,health,wave,camera" || rows.length === 0) {
+        throw new Error("Expected CSV header: second,health,wave,camera");
+    }
+    return rows.map((row) => {
+        const [second, health, wave, camera] = row.split(",");
+        return { second: Number(second), expected: { health, wave, camera } };
+    });
+}
 const fields = {
     health: { type: "string", enum: ["high", "medium", "low", "unknown"] },
     wave: { type: "string", enum: ["both", "blue", "red", "none", "unknown"] },
@@ -142,7 +155,8 @@ async function main() {
             console.log(JSON.stringify(result));
             correct += Object.keys(sample.expected).length - result.incorrect.length;
         }
-        console.log(JSON.stringify({ correct, total: samples.length * Object.keys(fields).length }));
+        const total = samples.reduce((count, sample) => count + Object.keys(sample.expected).length, 0);
+        console.log(JSON.stringify({ correct, total }));
     } catch (error) {
         if (tail) console.error(tail);
         throw spawnError ?? error;
