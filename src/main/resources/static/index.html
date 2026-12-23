@@ -51,6 +51,20 @@
         <section class="trade-review" aria-labelledby="trade-heading">
             <h2 id="trade-heading">换血复盘</h2>
             <p>保持录像选中同一位英雄，在一次交战前后各提取一张画面并标记。</p>
+            <details id="case-context">
+                <summary>高手对照条件（选填）</summary>
+                <div class="row">
+                    <label>版本 <input name="patch" size="7"></label>
+                    <label>选中英雄 <input name="hero" size="10"></label>
+                    <label>对线英雄 <input name="opponent" size="10"></label>
+                    <label>换血前兵线位置
+                        <select name="lane">
+                            <option value="">未知</option>
+                            <option>己方塔前</option><option>线中央</option><option>敌方塔前</option>
+                        </select>
+                    </label>
+                </div>
+            </details>
             <div class="row trade-actions">
                 <button id="mark-trade-before" type="button" disabled>标为换血前</button>
                 <button id="mark-trade-after" type="button" disabled>标为换血后</button>
@@ -68,7 +82,9 @@
                     <dt>换血收益</dt>
                     <dd>未知</dd>
                 </dl>
-                <p>回看两处时间点之间的技能使用和双方血条，再判断换血收益。</p>
+                <p id="trade-hint"></p>
+                <h3>高手对照</h3>
+                <p id="case-result"></p>
             </article>
         </section>
     </section>

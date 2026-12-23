@@ -19,7 +19,10 @@ class TradeReviewController {
     private final FrameJobs jobs;
     private final FrameObservations observations;
 
-    TradeReviewController(FrameJobs jobs, FrameObservations observations) {
+    private final TradeAgent agent;
+
+    TradeReviewController(FrameJobs jobs, FrameObservations observations, TradeAgent agent) {
+        this.agent = agent;
         this.jobs = jobs;
         this.observations = observations;
     }
@@ -27,6 +30,21 @@ class TradeReviewController {
     @GetMapping("/api/replays/{replayId}/trade-review")
     ResponseEntity<TradeReview> review(@PathVariable UUID replayId,
                                       @RequestParam UUID beforeJobId, @RequestParam UUID afterJobId) throws IOException {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(inspect(replayId, beforeJobId, afterJobId));
+    }
+
+    @GetMapping("/api/replays/{replayId}/trade-analysis")
+    ResponseEntity<TradeAgent.Report> analyze(@PathVariable UUID replayId, @RequestParam UUID beforeJobId,
+            @RequestParam UUID afterJobId, @RequestParam(defaultValue = "") String patch,
+            @RequestParam(defaultValue = "") String hero, @RequestParam(defaultValue = "") String opponent,
+            @RequestParam(defaultValue = "") String lane) throws IOException {
+        var context = new TradeAgent.Context(patch.strip(), hero.strip(), opponent.strip(), lane.strip());
+        var review = inspect(replayId, beforeJobId, afterJobId);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(agent.analyze(review, context));
+    }
+
+    private TradeReview inspect(UUID replayId, UUID beforeJobId, UUID afterJobId) throws IOException {
         FrameJob before = jobs.get(beforeJobId);
         FrameJob after = jobs.get(afterJobId);
         if (!before.replayId().equals(replayId) || !after.replayId().equals(replayId)) {
@@ -37,7 +55,7 @@ class TradeReviewController {
         }
         var first = new TradeReview.Evidence(before.atMs(), observations.inspect(before.id()));
         var last = new TradeReview.Evidence(after.atMs(), observations.inspect(after.id()));
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(TradeReview.compare(first, last));
+        return TradeReview.compare(first, last);
     }
 
     @ExceptionHandler(ResponseStatusException.class)

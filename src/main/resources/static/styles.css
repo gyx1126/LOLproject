@@ -152,3 +152,21 @@ progress {
 .trade-evidence-frame dl {
     margin-bottom: 0;
 }
+
+#case-context {
+    margin-top: 16px;
+}
+
+#case-context summary {
+    cursor: pointer;
+    color: #addeb7;
+}
+
+#case-context select {
+    font: inherit;
+    padding: 8px;
+}
+
+#case-result {
+    overflow-wrap: anywhere;
+}

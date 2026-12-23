@@ -17,6 +17,13 @@ export function createTradeReview(jumpToEvidence) {
         before: { label: "换血前", mark: document.querySelector("#mark-trade-before") },
         after: { label: "换血后", mark: document.querySelector("#mark-trade-after") },
     };
+    const fields = document.querySelectorAll("#case-context [name]");
+    for (const field of fields) {
+        field.addEventListener("input", () => {
+            clearCard();
+            updateControls();
+        });
+    }
     let replayId;
     let currentFrame;
     let request;
@@ -60,16 +67,26 @@ export function createTradeReview(jumpToEvidence) {
             beforeJobId: slots.before.frame.id,
             afterJobId: slots.after.frame.id,
         });
+        for (const field of fields) params.set(field.name, field.value.trim());
         try {
-            const response = await fetch(`/api/replays/${encodeURIComponent(replayId)}/trade-review?${params}`, {
+            const response = await fetch(`/api/replays/${encodeURIComponent(replayId)}/trade-analysis?${params}`, {
                 signal: active.signal,
             });
-            const review = await response.json();
+            const report = await response.json();
             if (request !== active) return;
             if (!response.ok) {
-                status.textContent = review.detail ?? "生成失败，请重试。";
+                status.textContent = report.detail ?? "生成失败，请重试。";
                 return;
             }
+            const { review, hint, example } = report;
+            document.querySelector("#trade-hint").textContent = hint;
+            let message = report.status;
+            if (example) {
+                const { patch, hero, opponent, lane } = example.context;
+                message += ` ${patch} · ${hero} 对 ${opponent} · ${lane}。`;
+                message += ` ${example.source}（${example.timestamp}） · ${example.action}`;
+            }
+            document.querySelector("#case-result").textContent = message;
             for (const [role, slot] of Object.entries(slots)) {
                 const evidence = review[role];
                 const fragment = template.content.cloneNode(true);
@@ -95,6 +112,7 @@ export function createTradeReview(jumpToEvidence) {
     return {
         reset(id) {
             replayId = id;
+            for (const field of fields) field.value = "";
             currentFrame = undefined;
             for (const slot of Object.values(slots)) slot.frame = undefined;
             clearCard();
