@@ -62,8 +62,10 @@ class ReplayApplicationTests {
         assertThat(page.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(page.getBody()).isNotNull();
         assertThat(new String(page.getBody(), StandardCharsets.UTF_8))
-                .contains("英雄联盟录像复盘", "/replay.js", "id=\"video-file\"", "id=\"frame-button\"");
+                .contains("英雄联盟录像复盘", "/replay.js", "id=\"video-file\"", "id=\"frame-button\"",
+                        "id=\"generate-trade-review\"");
         assertThat(client.getForEntity("/replay.js", String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(client.getForEntity("/trade-review.js", String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
     @Test
@@ -153,6 +155,49 @@ class ReplayApplicationTests {
                 client.postForEntity(submitUrl, null, FrameJobController.JobView.class);
         assertThat(reused.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(reused.getBody().id()).isEqualTo(result.id());
+    }
+
+    @Test
+    void reviewsCompletedFramesInOrderAndRejectsInvalidEvidence() throws IOException, InterruptedException {
+        String ffmpeg = requireFfmpeg();
+        UUID id = UUID.randomUUID();
+        assertThat(runFfmpeg(ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=red:s=32x32:r=10:d=2",
+                "-c:v", "mpeg4", replayDirectory.resolve(id + ".mp4").toString())).isTrue();
+
+        UUID before = awaitFrameJob(id, 200, FrameJob.State.SUCCEEDED);
+        UUID after = awaitFrameJob(id, 1100, FrameJob.State.SUCCEEDED);
+        UUID failed = awaitFrameJob(id, 5000, FrameJob.State.FAILED);
+        String path = "/api/replays/" + id + "/trade-review?beforeJobId={before}&afterJobId={after}";
+
+        var response = client.getForEntity(path, TradeReview.class, before, after);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var unknown = new ReplayVision.Observation(ReplayVision.Health.UNKNOWN, ReplayVision.Wave.UNKNOWN,
+                ReplayVision.Camera.UNKNOWN);
+        assertThat(response.getBody()).isEqualTo(new TradeReview(
+                new TradeReview.Evidence(200, unknown), new TradeReview.Evidence(1100, unknown),
+                TradeReview.HealthChange.UNKNOWN));
+        assertThat(client.getForObject(path, TradeReview.class, before, after)).isEqualTo(response.getBody());
+
+        assertThat(client.getForEntity(path, String.class, after, before).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(client.getForEntity(path, String.class, before, before).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(client.getForEntity(path, String.class, before, UUID.randomUUID()).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(client.getForEntity(path, String.class, before, failed).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+
+        UUID otherReplay = UUID.randomUUID();
+        assertThat(client.getForEntity(path.replace(id.toString(), otherReplay.toString()), String.class, before, after)
+                .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    private UUID awaitFrameJob(UUID replayId, long atMs, FrameJob.State terminalState) {
+        String submitUrl = "/api/replays/" + replayId + "/frame-jobs?atMs=" + atMs;
+        var queued = client.postForEntity(submitUrl, null, FrameJobController.JobView.class);
+        assertThat(queued.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        var job = queued.getBody();
+        assertThat(job).isNotNull();
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(client.getForObject(job.statusUrl().getPath(), FrameJobController.JobView.class).state())
+                        .isEqualTo(terminalState));
+        return job.id();
     }
 
     @Test

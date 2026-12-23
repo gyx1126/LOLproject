@@ -1,0 +1,108 @@
+import { formatPosition, showObservation } from "./replay-display.js";
+
+const healthChanges = {
+    LOWER_BAND: "后帧比前帧低一档或更多",
+    HIGHER_BAND: "后帧比前帧高一档或更多",
+    SAME_BAND: "前后同档",
+};
+
+export function createTradeReview(jumpToEvidence) {
+    const generate = document.querySelector("#generate-trade-review");
+    const status = document.querySelector("#trade-status");
+    const card = document.querySelector("#trade-card");
+    const template = document.querySelector("#trade-evidence-template");
+    const evidenceList = document.querySelector("#trade-evidence");
+    const health = document.querySelector("#trade-health");
+    const slots = {
+        before: { label: "换血前", mark: document.querySelector("#mark-trade-before") },
+        after: { label: "换血后", mark: document.querySelector("#mark-trade-after") },
+    };
+    let replayId;
+    let currentFrame;
+    let request;
+
+    function updateControls() {
+        for (const slot of Object.values(slots)) {
+            slot.mark.disabled = !currentFrame;
+            const time = slot.frame ? `（${formatPosition(slot.frame.atMs)}）` : "";
+            slot.mark.textContent = `标为${slot.label}${time}`;
+        }
+        generate.disabled = !slots.before.frame || !slots.after.frame
+            || slots.before.frame.atMs >= slots.after.frame.atMs || Boolean(request);
+    }
+
+    function clearCard() {
+        request?.abort();
+        request = undefined;
+        card.hidden = true;
+        evidenceList.replaceChildren();
+        status.textContent = "";
+    }
+
+    for (const slot of Object.values(slots)) {
+        slot.mark.addEventListener("click", () => {
+            slot.frame = currentFrame;
+            clearCard();
+            updateControls();
+            status.textContent = slots.before.frame && slots.after.frame && generate.disabled
+                ? "换血前的时间必须早于换血后，请重新标记。"
+                : `已标记${slot.label} ${formatPosition(currentFrame.atMs)}。`;
+        });
+    }
+
+    generate.addEventListener("click", async () => {
+        clearCard();
+        const active = new AbortController();
+        request = active;
+        updateControls();
+        status.textContent = "正在生成换血复盘…";
+        const params = new URLSearchParams({
+            beforeJobId: slots.before.frame.id,
+            afterJobId: slots.after.frame.id,
+        });
+        try {
+            const response = await fetch(`/api/replays/${encodeURIComponent(replayId)}/trade-review?${params}`, {
+                signal: active.signal,
+            });
+            const review = await response.json();
+            if (request !== active) return;
+            if (!response.ok) {
+                status.textContent = review.detail ?? "生成失败，请重试。";
+                return;
+            }
+            for (const [role, slot] of Object.entries(slots)) {
+                const evidence = review[role];
+                const fragment = template.content.cloneNode(true);
+                const jump = fragment.querySelector("button");
+                jump.textContent = `${slot.label} ${formatPosition(evidence.atMs)}`;
+                jump.addEventListener("click", () => jumpToEvidence(evidence.atMs));
+                showObservation(fragment, evidence.observation);
+                evidenceList.append(fragment);
+            }
+            health.textContent = healthChanges[review.healthChange] ?? "未知";
+            card.hidden = false;
+            status.textContent = "已生成换血复盘。";
+        } catch {
+            if (request === active) status.textContent = "无法生成复盘，请确认本地服务仍在运行后重试。";
+        } finally {
+            if (request === active) {
+                request = undefined;
+                updateControls();
+            }
+        }
+    });
+
+    return {
+        reset(id) {
+            replayId = id;
+            currentFrame = undefined;
+            for (const slot of Object.values(slots)) slot.frame = undefined;
+            clearCard();
+            updateControls();
+        },
+        setFrame(frame) {
+            currentFrame = frame;
+            updateControls();
+        },
+    };
+}

@@ -1,10 +1,8 @@
 package local.lolproject.replay;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.util.UUID;
-import javax.imageio.ImageIO;
 
 import local.lolproject.replay.vision.ReplayVision;
 
@@ -24,10 +22,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 class FrameJobController {
     private final FrameJobs jobs;
-    private final ReplayVision vision = new ReplayVision();
+    private final FrameObservations observations;
 
-    FrameJobController(FrameJobs jobs) {
+    FrameJobController(FrameJobs jobs, FrameObservations observations) {
         this.jobs = jobs;
+        this.observations = observations;
     }
 
     @PostMapping("/api/replays/{replayId}/frame-jobs")
@@ -52,11 +51,7 @@ class FrameJobController {
 
     @GetMapping("/api/frame-jobs/{id}/observations")
     ResponseEntity<ReplayVision.Observation> observations(@PathVariable UUID id) throws IOException {
-        var image = ImageIO.read(new ByteArrayInputStream(jobs.result(id)));
-        if (image == null) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "无法读取抽取的画面。");
-        }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(vision.inspect(image));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(observations.inspect(id));
     }
 
     @ExceptionHandler(ResponseStatusException.class)

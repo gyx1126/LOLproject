@@ -27,7 +27,7 @@
     </section>
     <section class="panel" id="playback" aria-labelledby="playback-heading" hidden>
         <h2 id="playback-heading">回看录像</h2>
-        <video id="video" controls playsinline preload="metadata"></video>
+        <video id="video" controls playsinline preload="metadata" tabindex="0"></video>
         <form id="seek-form">
             <label for="timestamp">录像时间</label>
             <div class="row">
@@ -40,15 +40,51 @@
         <button id="frame-button" type="button" disabled>提取当前画面</button>
         <p id="frame-status" role="status"></p>
         <img id="frame-preview" alt="提取的录像画面" hidden>
-        <dl id="frame-observations" hidden>
+        <dl id="frame-observations" class="observations" hidden>
             <dt>选中英雄血量</dt>
-            <dd id="health-observation"></dd>
+            <dd id="health-observation" data-observation="health"></dd>
             <dt>兵线</dt>
-            <dd id="wave-observation"></dd>
+            <dd id="wave-observation" data-observation="wave"></dd>
             <dt>小地图视野框</dt>
-            <dd id="camera-observation"></dd>
+            <dd id="camera-observation" data-observation="camera"></dd>
         </dl>
+        <section class="trade-review" aria-labelledby="trade-heading">
+            <h2 id="trade-heading">换血复盘</h2>
+            <p>保持录像选中同一位英雄，在一次交战前后各提取一张画面并标记。</p>
+            <div class="row trade-actions">
+                <button id="mark-trade-before" type="button" disabled>标为换血前</button>
+                <button id="mark-trade-after" type="button" disabled>标为换血后</button>
+                <button id="generate-trade-review" type="button" disabled>生成换血复盘</button>
+            </div>
+            <p id="trade-status" role="status"></p>
+            <article id="trade-card" aria-labelledby="trade-card-heading" hidden>
+                <h3 id="trade-card-heading">换血前后观察</h3>
+                <div id="trade-evidence"></div>
+                <dl class="observations">
+                    <dt>选中英雄血量档位</dt>
+                    <dd id="trade-health"></dd>
+                    <dt>对手血量变化</dt>
+                    <dd>未知</dd>
+                    <dt>换血收益</dt>
+                    <dd>未知</dd>
+                </dl>
+                <p>回看两处时间点之间的技能使用和双方血条，再判断换血收益。</p>
+            </article>
+        </section>
     </section>
 </main>
+<template id="trade-evidence-template">
+    <div class="trade-evidence-frame">
+        <button type="button"></button>
+        <dl class="observations">
+            <dt>选中英雄血量</dt>
+            <dd data-observation="health"></dd>
+            <dt>兵线</dt>
+            <dd data-observation="wave"></dd>
+            <dt>小地图视野框</dt>
+            <dd data-observation="camera"></dd>
+        </dl>
+    </div>
+</template>
 </body>
 </html>

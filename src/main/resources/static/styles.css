@@ -112,12 +112,43 @@ progress {
     margin-top: 12px;
 }
 
-#frame-observations:not([hidden]) {
+.observations:not([hidden]) {
     display: grid;
     grid-template-columns: max-content 1fr;
     gap: 8px 16px;
 }
 
-#frame-observations dd {
+.observations dd {
     margin: 0;
+}
+
+.trade-review {
+    border-top: 1px solid #36483d;
+    margin-top: 24px;
+    padding-top: 20px;
+}
+
+.trade-actions {
+    margin-top: 12px;
+}
+
+#trade-status:empty {
+    margin: 0;
+}
+
+#trade-evidence {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    gap: 12px;
+}
+
+.trade-evidence-frame {
+    padding: 12px;
+    border: 1px solid #36483d;
+    border-radius: 8px;
+    background: #131c17;
+}
+
+.trade-evidence-frame dl {
+    margin-bottom: 0;
 }

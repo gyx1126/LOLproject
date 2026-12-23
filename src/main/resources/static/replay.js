@@ -1,3 +1,6 @@
+import { formatPosition, showObservation } from "./replay-display.js";
+import { createTradeReview } from "./trade-review.js";
+
 const importForm = document.querySelector("#import-form");
 const fileInput = document.querySelector("#video-file");
 const importButton = document.querySelector("#import-button");
@@ -13,11 +16,12 @@ const frameButton = document.querySelector("#frame-button");
 const frameStatus = document.querySelector("#frame-status");
 const framePreview = document.querySelector("#frame-preview");
 const observations = document.querySelector("#frame-observations");
-const observationLabels = {
-    health: { HIGH: "高", MEDIUM: "中", LOW: "低" },
-    wave: { BOTH: "双方小兵可见", RED_VISIBLE: "红方小兵可见，蓝方未知", BLUE_VISIBLE: "蓝方小兵可见，红方未知" },
-    camera: { UPPER_LEFT: "左上", UPPER_RIGHT: "右上", LOWER_LEFT: "左下", LOWER_RIGHT: "右下" },
-};
+const tradeReview = createTradeReview((atMs) => {
+    video.pause();
+    video.currentTime = atMs / 1000;
+    video.focus();
+    seekStatus.textContent = `已跳转到 ${formatPosition(atMs)}。`;
+});
 let replayId;
 let frameRequest;
 let frameUrl;
@@ -61,6 +65,7 @@ importForm.addEventListener("submit", (event) => {
         frameStatus.textContent = "";
         frameButton.disabled = true;
         replayId = request.response.id;
+        tradeReview.reset(replayId);
         playback.hidden = false;
         video.src = request.response.videoUrl;
     });
@@ -117,9 +122,7 @@ seekForm.addEventListener("submit", (event) => {
 frameButton.addEventListener("click", async () => {
     video.pause();
     const atMs = Math.round(video.currentTime * 1000);
-    const minutes = String(Math.floor(atMs / 60000)).padStart(2, "0");
-    const seconds = ((atMs % 60000) / 1000).toFixed(3).padStart(6, "0");
-    const position = `${minutes}:${seconds}`;
+    const position = formatPosition(atMs);
     const request = new AbortController();
     frameRequest = request;
     updateFrameButton();
@@ -148,6 +151,7 @@ frameButton.addEventListener("click", async () => {
         framePreview.src = frameUrl;
         framePreview.hidden = false;
         frameStatus.textContent = `录像 ${position}`;
+        tradeReview.setFrame(job);
         await showObservations(job.statusUrl, request);
     } catch (error) {
         if (frameRequest === request) frameStatus.textContent = error.message;
@@ -168,9 +172,7 @@ async function showObservations(statusUrl, request) {
         // The preview remains usable when observation data is unavailable.
     }
     if (frameRequest !== request) return;
-    for (const [field, labels] of Object.entries(observationLabels)) {
-        document.querySelector(`#${field}-observation`).textContent = labels[observed[field]] ?? "未知";
-    }
+    showObservation(observations, observed);
     observations.hidden = false;
 }
 
@@ -206,6 +208,7 @@ function updateFrameButton() {
 }
 
 function clearFrame() {
+    tradeReview.setFrame(undefined);
     observations.hidden = true;
     framePreview.hidden = true;
     framePreview.removeAttribute("src");
