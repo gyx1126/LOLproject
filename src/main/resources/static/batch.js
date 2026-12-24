@@ -1,4 +1,5 @@
 import { formatPosition } from "./replay-display.js";
+import { findDrops, readHealth, showDrops } from "./health-drops.js";
 
 export async function runBatch(duration, signal, extract, show) {
     if (!Number.isFinite(duration) || duration <= 0) throw new Error("无法读取录像时长。");
@@ -16,10 +17,57 @@ export function setupBatch(video, extractFrame) {
     const results = document.querySelector("#batch-results");
     const progress = document.querySelector("#batch-progress");
     const status = document.querySelector("#batch-status");
+    const scan = document.querySelector("#scan-drops");
+    const drops = document.querySelector("#drop-results");
+    const jobs = [];
+    let analysis;
+
+    function clearAnalysis() {
+        analysis?.abort();
+        analysis = undefined;
+        jobs.length = 0;
+        drops.replaceChildren();
+        scan.disabled = true;
+        scan.textContent = "查找掉血片段";
+    }
+
+    scan.addEventListener("click", async () => {
+        if (analysis) {
+            analysis.abort();
+            return;
+        }
+        const request = new AbortController();
+        const { signal } = request;
+        analysis = request;
+        scan.textContent = "停止查找";
+        try {
+            const samples = [];
+            for (const job of jobs) {
+                signal.throwIfAborted();
+                drops.textContent = "读取血量 " + (samples.length + 1) + " / " + jobs.length;
+                samples.push(await readHealth(job, signal));
+            }
+            const report = await findDrops(samples, async atMs => {
+                const job = await extractFrame(replayId, atMs, signal, drops);
+                return readHealth(job, signal);
+            }, signal);
+            if (analysis === request) showDrops(drops, video, report);
+        } catch (error) {
+            if (analysis === request) {
+                drops.textContent = signal.aborted ? "已停止查找。" : error.message + " 请重新查找。";
+            }
+        } finally {
+            if (analysis === request) {
+                analysis = undefined;
+                scan.textContent = "查找掉血片段";
+            }
+        }
+    });
     let active;
     let replayId;
 
     function show(job, completed, total) {
+        jobs.push(job);
         const button = document.createElement("button");
         button.type = "button";
         const image = document.createElement("img");
@@ -45,6 +93,7 @@ export function setupBatch(video, extractFrame) {
             return;
         }
         const request = new AbortController();
+        clearAnalysis();
         active = request;
         start.textContent = "停止批量抽帧";
         results.replaceChildren();
@@ -56,6 +105,7 @@ export function setupBatch(video, extractFrame) {
                 status.textContent = "正在提取 " + position;
                 return extractFrame(replayId, atMs, request.signal, status);
             }, show);
+            scan.disabled = jobs.length < 2;
             status.textContent = "已完成，点击缩略图回看原片。";
         } catch (error) {
             if (active !== request) return;
@@ -70,6 +120,7 @@ export function setupBatch(video, extractFrame) {
     });
 
     return id => {
+        clearAnalysis();
         active?.abort();
         active = undefined;
         replayId = id;

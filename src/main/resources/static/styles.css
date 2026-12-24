@@ -194,3 +194,6 @@ progress {
     height: 80px;
     object-fit: contain;
 }
+#drop-results .row {
+    margin-top: 10px;
+}
