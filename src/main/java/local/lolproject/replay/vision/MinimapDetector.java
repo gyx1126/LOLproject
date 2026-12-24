@@ -64,7 +64,7 @@ final class MinimapDetector {
         return x < WIDTH / 2 ? ReplayVision.Camera.LOWER_LEFT : ReplayVision.Camera.LOWER_RIGHT;
     }
 
-    private boolean isPale(int pixel) {
+    static boolean isPale(int pixel) {
         int low = Math.min(red(pixel), Math.min(green(pixel), blue(pixel)));
         int high = Math.max(red(pixel), Math.max(green(pixel), blue(pixel)));
         return low > 125 && high - low < 44;

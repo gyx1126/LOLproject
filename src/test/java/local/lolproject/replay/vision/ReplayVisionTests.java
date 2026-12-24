@@ -13,6 +13,35 @@ class ReplayVisionTests {
     private final ReplayVision vision = new ReplayVision();
 
     @Test
+    void readsPlayerHudAndKeepsObscuredFieldsIndependent() {
+        var image = new BufferedImage(2880, 1800, BufferedImage.TYPE_INT_RGB);
+        var g = image.createGraphics();
+        try {
+            g.setColor(Color.GREEN);
+            g.fillRect(1124, 1745, 235, 15);
+            g.setColor(Color.BLUE);
+            g.fillRect(1124, 1766, 400, 14);
+            g.setColor(Color.WHITE);
+            g.drawRect(2390, 1300, 125, 80);
+            g.setColor(new Color(76, 151, 191));
+            g.fillRect(2370, 1170, 85, 5);
+            g.fillRect(2500, 1170, 85, 5);
+            assertThat(vision.inspect(image)).isEqualTo(new ReplayVision.Observation(
+                    ReplayVision.Health.MEDIUM, ReplayVision.Wave.UNKNOWN, ReplayVision.Camera.UPPER_LEFT));
+            g.setColor(Color.GREEN);
+            g.fillRect(1124, 1745, 353, 15);
+            g.setColor(Color.BLACK);
+            g.fillRect(2340, 1260, 540, 540);
+            g.scale(2.5, 2.5);
+            drawWave(g, true);
+            assertThat(vision.inspect(image)).isEqualTo(new ReplayVision.Observation(
+                    ReplayVision.Health.UNKNOWN, ReplayVision.Wave.BOTH, ReplayVision.Camera.UNKNOWN));
+        } finally {
+            g.dispose();
+        }
+    }
+
+    @Test
     void usesTheVisibleFillForHealthAndAbstainsAtTheBandBoundary() {
         assertThat(vision.inspect(frame(g -> playerPanel(g, 58))).health()).isEqualTo(ReplayVision.Health.HIGH);
         assertThat(vision.inspect(frame(g -> playerPanel(g, 40))).health()).isEqualTo(ReplayVision.Health.MEDIUM);

@@ -8,6 +8,10 @@ public final class ReplayVision {
     private final MinimapDetector camera = new MinimapDetector();
 
     public Observation inspect(BufferedImage image) {
+        if (PlayerHud.supports(image)) {
+            var pixels = PlayerHud.normalize(image);
+            return new Observation(health.detectPlayer(image), wave.detect(pixels), camera.detect(pixels));
+        }
         if (image.getWidth() != ReplayPixels.WIDTH || image.getHeight() != ReplayPixels.HEIGHT) {
             return new Observation(Health.UNKNOWN, Wave.UNKNOWN, Camera.UNKNOWN);
         }

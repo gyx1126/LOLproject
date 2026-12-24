@@ -1,5 +1,7 @@
 package local.lolproject.replay.vision;
 
+import java.awt.image.BufferedImage;
+
 import static local.lolproject.replay.vision.ReplayPixels.blue;
 import static local.lolproject.replay.vision.ReplayPixels.green;
 import static local.lolproject.replay.vision.ReplayPixels.red;
@@ -37,7 +39,47 @@ final class HealthBarDetector {
             longest = Math.max(longest, length);
         }
         if (longest - shortest > 4) return ReplayVision.Health.UNKNOWN;
-        double fraction = (shortest + longest) / (2.0 * WIDTH);
+        return band((shortest + longest) / (2.0 * WIDTH));
+    }
+
+    ReplayVision.Health detectPlayer(BufferedImage image) {
+        int lastGreen = 0;
+        int firstEmpty = 470;
+        int filled = 0;
+        int empty = 0;
+        int separator = 0;
+        int mana = 0;
+        // Vote by column so white digits and regeneration text can obscure part of the bar.
+        for (int x = 1124; x < 1594; x++) {
+            if (isDark(image.getRGB(x, 1762))) separator++;
+            int resource = image.getRGB(x, 1770);
+            if (blue(resource) > 110 && blue(resource) - green(resource) > 25) mana++;
+            int greens = 0;
+            int dark = 0;
+            for (int y = 1745; y <= 1759; y++) {
+                int pixel = image.getRGB(x, y);
+                if (green(pixel) > 80 && green(pixel) - Math.max(red(pixel), blue(pixel)) > 45) greens++;
+                if (isDark(pixel)) dark++;
+            }
+            if (greens >= 7) {
+                if (empty > 8) return ReplayVision.Health.UNKNOWN;
+                filled++;
+                lastGreen = x - 1124 + 1;
+                firstEmpty = 470;
+            } else if (dark >= 7) {
+                if (firstEmpty == 470) firstEmpty = x - 1124;
+                empty++;
+            }
+        }
+        if (separator < 440 || mana < 30 || filled < 12 || filled + empty < 375) {
+            return ReplayVision.Health.UNKNOWN;
+        }
+        // Treat obscured columns as uncertain and require both bounds to agree.
+        var lower = band(lastGreen / 470.0);
+        return lower == band(firstEmpty / 470.0) ? lower : ReplayVision.Health.UNKNOWN;
+    }
+
+    private ReplayVision.Health band(double fraction) {
         if (Math.abs(fraction - 0.75) <= 0.035 || Math.abs(fraction - 1.0 / 3) <= 0.035) {
             return ReplayVision.Health.UNKNOWN;
         }
