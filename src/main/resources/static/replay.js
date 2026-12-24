@@ -1,3 +1,4 @@
+import { setupBatch } from "./batch.js";
 import { formatPosition, showObservation } from "./replay-display.js";
 import { createTradeReview } from "./trade-review.js";
 
@@ -22,6 +23,7 @@ const tradeReview = createTradeReview((atMs) => {
     video.focus();
     seekStatus.textContent = `已跳转到 ${formatPosition(atMs)}。`;
 });
+const resetBatch = setupBatch(video, extractFrame);
 let replayId;
 let frameRequest;
 let frameUrl;
@@ -66,6 +68,7 @@ importForm.addEventListener("submit", (event) => {
         frameButton.disabled = true;
         replayId = request.response.id;
         tradeReview.reset(replayId);
+        resetBatch(replayId);
         playback.hidden = false;
         video.src = request.response.videoUrl;
     });
@@ -129,22 +132,8 @@ frameButton.addEventListener("click", async () => {
     clearFrame();
     frameStatus.textContent = `正在提交 ${position} 的抽帧任务…`;
     try {
-        let response = await frameFetch(`/api/replays/${encodeURIComponent(replayId)}/frame-jobs?atMs=${atMs}`, {
-            method: "POST",
-            signal: request.signal,
-        });
-        let job = await response.json();
-        while (job.state === "QUEUED" || job.state === "RUNNING") {
-            request.signal.throwIfAborted();
-            frameStatus.textContent = job.state === "QUEUED"
-                ? `录像 ${position} 的任务正在排队…`
-                : `正在后台提取 ${position} 的画面…`;
-            await new Promise((next) => setTimeout(next, 500));
-            response = await waitForFrameService(job.statusUrl, request.signal);
-            job = await response.json();
-        }
-        if (job.state !== "SUCCEEDED") throw new Error(job.error ?? "抽帧失败，请重试。");
-        response = await waitForFrameService(job.resultUrl, request.signal);
+        const job = await extractFrame(replayId, atMs, request.signal, frameStatus);
+        const response = await waitForFrameService(job.resultUrl, request.signal);
         const png = await response.blob();
         if (frameRequest !== request) return;
         frameUrl = URL.createObjectURL(png);
@@ -185,7 +174,7 @@ async function frameFetch(url, options) {
     return response;
 }
 
-async function waitForFrameService(url, signal) {
+async function waitForFrameService(url, signal, status = frameStatus) {
     const deadline = performance.now() + 30000;
     while (true) {
         try {
@@ -196,7 +185,7 @@ async function waitForFrameService(url, signal) {
             if (performance.now() >= deadline) {
                 throw new Error("本地服务暂未恢复，请启动服务后重新查询画面。");
             }
-            frameStatus.textContent = "正在等待本地服务恢复…";
+            status.textContent = "正在等待本地服务恢复…";
             await new Promise((next) => setTimeout(next, 1000));
         }
     }
@@ -214,4 +203,25 @@ function clearFrame() {
     framePreview.removeAttribute("src");
     if (frameUrl) URL.revokeObjectURL(frameUrl);
     frameUrl = undefined;
+}
+
+async function extractFrame(replayId, atMs, signal, status) {
+    const position = formatPosition(atMs);
+    let response = await frameFetch(`/api/replays/${encodeURIComponent(replayId)}/frame-jobs?atMs=${atMs}`, {
+        method: "POST",
+        signal: signal,
+    });
+    let job = await response.json();
+    while (job.state === "QUEUED" || job.state === "RUNNING") {
+        signal.throwIfAborted();
+        status.textContent = job.state === "QUEUED"
+            ? `录像 ${position} 的任务正在排队…`
+            : `正在后台提取 ${position} 的画面…`;
+        await new Promise((next) => setTimeout(next, 500));
+        response = await waitForFrameService(job.statusUrl, signal, status);
+        job = await response.json();
+    }
+    if (job.state !== "SUCCEEDED") throw new Error(job.error ?? "抽帧失败，请重试。");
+    signal.throwIfAborted();
+    return job;
 }

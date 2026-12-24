@@ -174,3 +174,23 @@ progress {
 #case-result a {
     color: #addeb7;
 }
+
+#batch {
+    margin: 16px 0;
+}
+
+#batch summary {
+    color: #addeb7;
+    cursor: pointer;
+}
+
+#batch-start, #batch-results {
+    margin-top: 12px;
+}
+
+#batch-results img {
+    display: block;
+    width: 128px;
+    height: 80px;
+    object-fit: contain;
+}
