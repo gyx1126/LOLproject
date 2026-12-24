@@ -55,3 +55,7 @@ $env:JAVA_HOME = (Resolve-Path .\.local-tools\jdk).Path
   }
 ]
 ```
+
+### 体验内置案例
+
+填写版本 `26.12`、选中英雄 `沃利贝尔`、对线英雄 `德莱厄斯`、兵线 `线中央`。生成后可从卡片打开 [domisumReplay 的北美王者局 00:15](https://www.youtube.com/watch?v=1CeMTXdm-ZE&t=15s)，观察约十秒内的距离变化。该时间属于公开视频。实际复盘请按自己的对局填写。程序优先使用匹配的本机案例，未匹配时查询内置案例。

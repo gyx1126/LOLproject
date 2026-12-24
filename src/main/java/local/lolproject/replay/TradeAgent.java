@@ -34,11 +34,14 @@ class TradeAgent {
                 || !Set.of("己方塔前", "线中央", "敌方塔前").contains(context.lane())) {
             return new Report(review, hint, "补全版本、双方英雄和换血前兵线位置后可检索案例。", null);
         }
-        if (Files.notExists(file)) {
-            return new Report(review, hint, "本机尚未导入高手案例。", null);
-        }
         try {
-            Example match = find(context);
+            Example match = Files.notExists(file) ? null : find(context, mapper.readValue(file.toFile(), Example[].class));
+            if (match == null) {
+                try (var stream = TradeAgent.class.getResourceAsStream("/expert-cases.json")) {
+                    if (stream == null) throw new IOException("Missing bundled cases");
+                    match = find(context, mapper.readValue(stream, Example[].class));
+                }
+            }
             String status = match == null ? "没有符合条件的案例。" : "版本、双方英雄和兵线位置一致。";
             return new Report(review, hint, status, match);
         } catch (IOException invalidFile) {
@@ -46,8 +49,7 @@ class TradeAgent {
         }
     }
 
-    private Example find(Context context) throws IOException {
-        Example[] examples = mapper.readValue(file.toFile(), Example[].class);
+    private Example find(Context context, Example[] examples) throws IOException {
         if (examples == null) throw new IOException("Expected an array of examples");
         for (Example example : examples) {
             if (example != null && context.equals(example.context())

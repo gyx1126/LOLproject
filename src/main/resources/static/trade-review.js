@@ -86,7 +86,18 @@ export function createTradeReview(jumpToEvidence) {
                 message += ` ${patch} · ${hero} 对 ${opponent} · ${lane}。`;
                 message += ` ${example.source}（${example.timestamp}） · ${example.action}`;
             }
-            document.querySelector("#case-result").textContent = message;
+            const result = document.querySelector("#case-result");
+            result.textContent = message;
+            if (example && /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(example.source)) {
+                const [minutes, seconds] = example.timestamp.split(":").map(Number);
+                const link = document.createElement("a");
+                link.href = example.source + "&t=" + (minutes * 60 + seconds) + "s";
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                link.textContent = "回看高手片段 " + example.timestamp + "（YouTube）";
+                result.textContent = report.status + " " + example.action + " ";
+                result.append(link);
+            }
             for (const [role, slot] of Object.entries(slots)) {
                 const evidence = review[role];
                 const fragment = template.content.cloneNode(true);

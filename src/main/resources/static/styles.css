@@ -170,3 +170,7 @@ progress {
 #case-result {
     overflow-wrap: anywhere;
 }
+
+#case-result a {
+    color: #addeb7;
+}
