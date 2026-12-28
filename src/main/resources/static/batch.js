@@ -12,7 +12,7 @@ export async function runBatch(duration, signal, extract, show) {
     }
 }
 
-export function setupBatch(video, extractFrame) {
+export function setupBatch(video, extractFrame, reviewCandidate) {
     const start = document.querySelector("#batch-start");
     const results = document.querySelector("#batch-results");
     const progress = document.querySelector("#batch-progress");
@@ -51,7 +51,7 @@ export function setupBatch(video, extractFrame) {
                 const job = await extractFrame(replayId, atMs, signal, drops);
                 return readHealth(job, signal);
             }, signal);
-            if (analysis === request) showDrops(drops, video, report);
+            if (analysis === request) showDrops(drops, video, report, reviewCandidate);
         } catch (error) {
             if (analysis === request) {
                 drops.textContent = signal.aborted ? "已停止查找。" : error.message + " 请重新查找。";

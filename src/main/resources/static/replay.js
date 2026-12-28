@@ -23,7 +23,7 @@ const tradeReview = createTradeReview((atMs) => {
     video.focus();
     seekStatus.textContent = `已跳转到 ${formatPosition(atMs)}。`;
 });
-const resetBatch = setupBatch(video, extractFrame);
+const resetBatch = setupBatch(video, extractFrame, tradeReview.reviewCandidate);
 let replayId;
 let frameRequest;
 let frameUrl;

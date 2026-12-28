@@ -1,10 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findDrops } from "../src/main/resources/static/health-drops.js";
+import { findDrops, readHealth } from "../src/main/resources/static/health-drops.js";
 
 const signal = new AbortController().signal;
 const high = { atMs: 0, health: "HIGH" };
 const low = { atMs: 30000, health: "LOW" };
+
+test("candidate retains the actual refined and original job IDs for review", async t => {
+    t.mock.method(globalThis, "fetch", async url => Response.json({
+        health: url === "/end/observations" ? "LOW" : "HIGH",
+    }));
+    const sample = (id, atMs) => readHealth({ id, atMs, statusUrl: "/" + id }, signal);
+    const endpoints = [await sample("start", 0), await sample("end", 30000)];
+    const { events } = await findDrops(endpoints, time => sample("detail-" + time, time), signal);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].before.id, "detail-25000");
+    assert.equal(events[0].after.id, "end");
+});
 
 test("only refine falling intervals and reuse endpoints", async () => {
     const calls = [];

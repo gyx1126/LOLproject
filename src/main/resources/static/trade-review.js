@@ -25,6 +25,7 @@ export function createTradeReview(jumpToEvidence) {
         });
     }
     let replayId;
+    let candidateNote = "";
     let currentFrame;
     let request;
 
@@ -49,6 +50,7 @@ export function createTradeReview(jumpToEvidence) {
     for (const slot of Object.values(slots)) {
         slot.mark.addEventListener("click", () => {
             slot.frame = currentFrame;
+            if (candidateNote) candidateNote = "已手动调整标记，掉血原因未知。";
             clearCard();
             updateControls();
             status.textContent = slots.before.frame && slots.after.frame && generate.disabled
@@ -57,7 +59,9 @@ export function createTradeReview(jumpToEvidence) {
         });
     }
 
-    generate.addEventListener("click", async () => {
+    generate.addEventListener("click", () => generateReview(false));
+
+    async function generateReview(fromCandidate) {
         clearCard();
         const active = new AbortController();
         request = active;
@@ -108,7 +112,11 @@ export function createTradeReview(jumpToEvidence) {
                 evidenceList.append(fragment);
             }
             health.textContent = healthChanges[review.healthChange] ?? "未知";
+            const note = document.querySelector("#drop-context");
+            note.hidden = !candidateNote;
+            note.textContent = candidateNote;
             card.hidden = false;
+            if (fromCandidate) card.scrollIntoView({ block: "start" });
             status.textContent = "已生成换血复盘。";
         } catch {
             if (request === active) status.textContent = "无法生成复盘，请确认本地服务仍在运行后重试。";
@@ -118,10 +126,20 @@ export function createTradeReview(jumpToEvidence) {
                 updateControls();
             }
         }
-    });
+    }
 
     return {
+        reviewCandidate(before, after, unresolved) {
+            slots.before.frame = before;
+            slots.after.frame = after;
+            candidateNote = unresolved
+                ? "掉血原因未知。中间画面不清，具体时间未知，请核对原片。"
+                : "掉血原因未知，请核对原片。";
+            status.scrollIntoView({ block: "center" });
+            return generateReview(true);
+        },
         reset(id) {
+            candidateNote = "";
             replayId = id;
             for (const field of fields) field.value = "";
             currentFrame = undefined;

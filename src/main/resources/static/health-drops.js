@@ -32,10 +32,10 @@ export async function readHealth(job, signal) {
     const response = await fetch(job.statusUrl + "/observations", { signal });
     if (!response.ok) throw new Error("读取血量失败。");
     const { health } = await response.json();
-    return { atMs: job.atMs, health };
+    return { id: job.id, atMs: job.atMs, health };
 }
 
-export function showDrops(container, video, report) {
+export function showDrops(container, video, report, reviewCandidate) {
     const summary = document.createElement("p");
     summary.textContent = "血量降档候选 " + report.events.length + " 段，血量未知 " + report.uncertain
         + " 帧。请回看确认英雄和掉血原因。";
@@ -55,6 +55,11 @@ export function showDrops(container, video, report) {
             row.append(button);
         }
         row.append(unresolved ? "中间画面不清，具体时间未知" : "原因未知");
+        const review = document.createElement("button");
+        review.type = "button";
+        review.textContent = "生成复盘卡";
+        review.addEventListener("click", () => reviewCandidate(before, after, unresolved));
+        row.append(review);
         container.append(row);
     }
 }
