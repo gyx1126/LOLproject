@@ -19,6 +19,13 @@ export function setupDamage(jump) {
             if (active !== request) return;
             if (!response.ok) throw new Error();
             result.textContent = report.cause + "。" + report.detail;
+            if (Number.isSafeInteger(report.contactMs)) {
+                const contact = document.createElement("button");
+                contact.type = "button";
+                contact.textContent = "疑似命中 · " + formatPosition(report.contactMs);
+                contact.addEventListener("click", () => jump(report.contactMs));
+                times.append(contact);
+            }
             for (const [index, time] of report.times.entries()) {
                 const link = document.createElement("button");
                 link.type = "button";

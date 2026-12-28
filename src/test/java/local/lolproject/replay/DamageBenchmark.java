@@ -57,7 +57,8 @@ class DamageBenchmark {
         var result = new DamageAnalysis(files, jobs, extractor, model).analyze(replay, before, after, review);
         windows.add(new Window(sample.video(), start, review, result));
         if (review.hasDrop() &&
-                (result.times().size() != 5 || result.detail().contains("模型不可用") || result.detail().contains("已中断"))) {
+                (result.times().size() != 5 || result.detail().contains("补帧未完成")
+                        || result.detail().contains("模型不可用") || result.detail().contains("已中断"))) {
             throw new IllegalStateException(result.detail());
         }
         boolean called = mockingDetails(model).getInvocations().stream()

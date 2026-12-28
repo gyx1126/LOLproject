@@ -13,13 +13,14 @@ import javax.imageio.ImageIO;
 
 import local.lolproject.replay.vision.HealthFill;
 import local.lolproject.replay.vision.ReplayVision;
+import local.lolproject.replay.vision.TowerScene;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class DamageAnalysis {
     record Result(String cause, String detail, List<Long> times, List<ReplayVision.Health> health,
-                  List<HealthFill> fills) {}
+                  List<HealthFill> fills, Long contactMs) {}
     private final Semaphore slot = new Semaphore(1);
     private final ReplayFiles files;
     private final FrameJobs jobs;
@@ -46,6 +47,8 @@ class DamageAnalysis {
         if (!slot.tryAcquire()) return unknown("本机正在分析其他片段，请稍后重试。", List.of());
         var evidence = new ArrayList<TradeReview.Evidence>();
         var frames = new ArrayList<byte[]>();
+        var scenes = new ArrayList<TowerScene>();
+        boolean inferring = false;
         try {
             var path = files.require(replayId);
             for (int i = 0; i < 5; i++) {
@@ -57,12 +60,27 @@ class DamageAnalysis {
                 };
                 var image = ImageIO.read(new ByteArrayInputStream(png));
                 if (image == null) throw new IOException("Unreadable frame");
-                evidence.add(new TradeReview.Evidence(time, vision.inspect(image)));
+                var observation = vision.inspect(image);
+                evidence.add(new TradeReview.Evidence(time, observation));
+                var previous = scenes.isEmpty() ? null : scenes.getLast().target();
+                scenes.add(TowerScene.inspect(image, observation.fill(), previous));
                 frames.add(preview(image));
             }
-            return classify(frames, new DamageEvidence(evidence));
+            var sequence = new DamageEvidence(evidence);
+            var hit = TowerTrack.find(scenes, sequence, time -> {
+                var extra = ImageIO.read(new ByteArrayInputStream(extractor.extract(path, time)));
+                if (extra == null) throw new IOException("Unreadable extra frame");
+                return TowerScene.inspect(extra, vision.inspect(extra).fill());
+            });
+            if (hit.isPresent()) {
+                var shot = hit.get();
+                return sequence.result("疑似防御塔攻击", "弹道从塔身上方向目标靠近并消失，第 "
+                        + (shot.dropIndex() + 1) + " 帧确认血条下降。请回看核实。", shot.contactMs());
+            }
+            inferring = true;
+            return classify(frames, sequence);
         } catch (IOException | ResponseStatusException failure) {
-            return new DamageEvidence(evidence).result("未知", frames.size() == 5
+            return new DamageEvidence(evidence).result("未知", inferring
                     ? "模型不可用或输出无效，请检查 start-model.cmd。" : "补帧未完成，请等抽帧结束后重试。");
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -103,7 +121,7 @@ class DamageAnalysis {
     }
 
     private static Result unknown(String detail, List<Long> times) {
-        return new Result("未知", detail, times, List.of(), List.of());
+        return new Result("未知", detail, times, List.of(), List.of(), null);
     }
 
     private static byte[] preview(BufferedImage image) throws IOException {
