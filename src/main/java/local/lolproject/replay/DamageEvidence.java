@@ -11,8 +11,7 @@ record DamageEvidence(List<TradeReview.Evidence> frames) {
 
     boolean dropsAt(int index) {
         return index > 0 && index < frames.size()
-                && TradeReview.compare(frames.get(index - 1), frames.get(index)).healthChange()
-                == TradeReview.HealthChange.LOWER_BAND;
+                && TradeReview.compare(frames.get(index - 1), frames.get(index)).hasDrop();
     }
 
     boolean hasDrop() {
@@ -25,6 +24,7 @@ record DamageEvidence(List<TradeReview.Evidence> frames) {
     DamageAnalysis.Result result(String cause, String detail) {
         List<Long> times = frames.stream().map(TradeReview.Evidence::atMs).toList();
         List<Health> health = frames.stream().map(frame -> frame.observation().health()).toList();
-        return new DamageAnalysis.Result(cause, detail, times, health);
+        var fills = frames.stream().map(frame -> frame.observation().fill()).toList();
+        return new DamageAnalysis.Result(cause, detail, times, health, fills);
     }
 }

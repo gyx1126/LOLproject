@@ -3,6 +3,7 @@ package local.lolproject.replay;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -13,6 +14,8 @@ import static local.lolproject.replay.DamageDataset.*;
 import static org.mockito.Mockito.*;
 
 class DamageBenchmark {
+    record Window(String video, long startMs, TradeReview review, DamageAnalysis.Result result) {}
+    private final List<Window> windows = new ArrayList<>();
     private final ObjectMapper json = new ObjectMapper();
     private final FfmpegFrameExtractor extractor = new FfmpegFrameExtractor("");
     private final LocalDamageModel model = spy(new LocalDamageModel(json));
@@ -32,7 +35,8 @@ class DamageBenchmark {
         var metrics = measure(predictions);
         System.out.println(metrics.summary());
         json.writerWithDefaultPrettyPrinter().writeValue(root.resolve("report.json").toFile(),
-                Map.of("metrics", metrics, "summary", metrics.summary(), "predictions", predictions));
+                Map.of("metrics", metrics, "summary", metrics.summary(), "predictions", predictions,
+                        "windows", windows));
     }
 
     private Prediction predict(Path file, Sample sample) throws Exception {
@@ -51,8 +55,9 @@ class DamageBenchmark {
                 new TradeReview.Evidence(end, observations.inspect(after)));
         clearInvocations(model);
         var result = new DamageAnalysis(files, jobs, extractor, model).analyze(replay, before, after, review);
-        if (review.healthChange() == TradeReview.HealthChange.LOWER_BAND &&
-                (result.times().size() != 5 || result.detail().contains("模型不可用"))) {
+        windows.add(new Window(sample.video(), start, review, result));
+        if (review.hasDrop() &&
+                (result.times().size() != 5 || result.detail().contains("模型不可用") || result.detail().contains("已中断"))) {
             throw new IllegalStateException(result.detail());
         }
         boolean called = mockingDetails(model).getInvocations().stream()

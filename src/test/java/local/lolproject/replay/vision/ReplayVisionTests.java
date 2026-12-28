@@ -27,7 +27,7 @@ class ReplayVisionTests {
             g.fillRect(2370, 1170, 85, 5);
             g.fillRect(2500, 1170, 85, 5);
             assertThat(vision.inspect(image)).isEqualTo(new ReplayVision.Observation(
-                    ReplayVision.Health.MEDIUM, ReplayVision.Wave.UNKNOWN, ReplayVision.Camera.UPPER_LEFT));
+                    ReplayVision.Health.MEDIUM, ReplayVision.Wave.UNKNOWN, ReplayVision.Camera.UPPER_LEFT, new HealthFill(235, 235, 470)));
             g.setColor(Color.GREEN);
             g.fillRect(1124, 1745, 353, 15);
             g.setColor(Color.BLACK);
@@ -35,7 +35,7 @@ class ReplayVisionTests {
             g.scale(2.5, 2.5);
             drawWave(g, true);
             assertThat(vision.inspect(image)).isEqualTo(new ReplayVision.Observation(
-                    ReplayVision.Health.UNKNOWN, ReplayVision.Wave.BOTH, ReplayVision.Camera.UNKNOWN));
+                    ReplayVision.Health.UNKNOWN, ReplayVision.Wave.BOTH, ReplayVision.Camera.UNKNOWN, new HealthFill(353, 353, 470)));
         } finally {
             g.dispose();
         }
@@ -48,6 +48,26 @@ class ReplayVisionTests {
         assertThat(vision.inspect(frame(g -> playerPanel(g, 15))).health()).isEqualTo(ReplayVision.Health.LOW);
         assertThat(vision.inspect(frame(g -> playerPanel(g, 48))).health()).isEqualTo(ReplayVision.Health.UNKNOWN);
         assertThat(vision.inspect(frame(g -> playerPanel(g, 0))).health()).isEqualTo(ReplayVision.Health.UNKNOWN);
+    }
+
+    @Test
+    void readsTheGreenEdgeDuringDamageAnimationButRejectsObstruction() {
+        var first = vision.inspect(frame(g -> playerPanel(g, 48)));
+        var hit = vision.inspect(frame(g -> {
+            playerPanel(g, 36);
+            g.setColor(Color.GRAY);
+            g.fillRect(88, 569, 12, 11);
+            g.setColor(Color.RED);
+            g.fillRect(90, 569, 8, 11);
+        }));
+        assertThat(first.health()).isEqualTo(ReplayVision.Health.UNKNOWN);
+        assertThat(first.fill().fellTo(hit.fill())).isTrue();
+        assertThat(hit.fill()).isEqualTo(new HealthFill(36, 36, 64));
+        assertThat(vision.inspect(frame(g -> {
+            playerPanel(g, 48);
+            g.setColor(Color.WHITE);
+            g.fillRect(75, 569, 12, 11);
+        })).fill()).isNull();
     }
 
     @Test

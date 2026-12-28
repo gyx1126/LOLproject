@@ -11,7 +11,7 @@ final class HealthBarDetector {
     private static final int RIGHT = 115;
     private static final int WIDTH = RIGHT - LEFT + 1;
 
-    ReplayVision.Health detect(ReplayPixels image) {
+    HealthFill detect(ReplayPixels image) {
         int separator = 0;
         int mana = 0;
         for (int x = LEFT; x <= RIGHT; x++) {
@@ -20,7 +20,7 @@ final class HealthBarDetector {
             if (blue(pixel) > 110 && blue(pixel) - red(pixel) > 45 && blue(pixel) - green(pixel) > 18) mana++;
         }
         if (separator < 55 || mana < 12 || !isDark(image.get(48, 570))) {
-            return ReplayVision.Health.UNKNOWN;
+            return null;
         }
 
         int shortest = WIDTH;
@@ -30,19 +30,15 @@ final class HealthBarDetector {
             int filled = LEFT;
             for (; filled <= RIGHT && isHealthGreen(image.get(filled, y)); filled++) {}
             int length = filled - LEFT;
-            int tail = 0;
-            for (int x = filled; x <= RIGHT; x++) {
-                if (isDark(image.get(x, y))) tail++;
-            }
-            if (length < 4 || tail < WIDTH - length - 3) return ReplayVision.Health.UNKNOWN;
+            if (length < 4 || !validTail(image, filled, y)) return null;
             shortest = Math.min(shortest, length);
             longest = Math.max(longest, length);
         }
-        if (longest - shortest > 4) return ReplayVision.Health.UNKNOWN;
-        return band((shortest + longest) / (2.0 * WIDTH));
+        if (longest - shortest > 4) return null;
+        return new HealthFill(shortest, longest, WIDTH);
     }
 
-    ReplayVision.Health detectPlayer(BufferedImage image) {
+    HealthFill detectPlayer(BufferedImage image) {
         int lastGreen = 0;
         int firstEmpty = 470;
         int filled = 0;
@@ -59,10 +55,10 @@ final class HealthBarDetector {
             for (int y = 1745; y <= 1759; y++) {
                 int pixel = image.getRGB(x, y);
                 if (green(pixel) > 80 && green(pixel) - Math.max(red(pixel), blue(pixel)) > 45) greens++;
-                if (isDark(pixel)) dark++;
+                if (isDark(pixel) || isDamageTrail(pixel)) dark++;
             }
             if (greens >= 7) {
-                if (empty > 8) return ReplayVision.Health.UNKNOWN;
+                if (empty > 8) return null;
                 filled++;
                 lastGreen = x - 1124 + 1;
                 firstEmpty = 470;
@@ -72,11 +68,16 @@ final class HealthBarDetector {
             }
         }
         if (separator < 440 || mana < 30 || filled < 12 || filled + empty < 375) {
-            return ReplayVision.Health.UNKNOWN;
+            return null;
         }
         // Treat obscured columns as uncertain and require both bounds to agree.
-        var lower = band(lastGreen / 470.0);
-        return lower == band(firstEmpty / 470.0) ? lower : ReplayVision.Health.UNKNOWN;
+        return new HealthFill(lastGreen, firstEmpty, 470);
+    }
+
+    ReplayVision.Health band(HealthFill fill) {
+        if (fill == null) return ReplayVision.Health.UNKNOWN;
+        var lower = band((double) fill.min() / fill.width());
+        return lower == band((double) fill.max() / fill.width()) ? lower : ReplayVision.Health.UNKNOWN;
     }
 
     private ReplayVision.Health band(double fraction) {
@@ -89,6 +90,27 @@ final class HealthBarDetector {
 
     private boolean isHealthGreen(int pixel) {
         return green(pixel) > 104 && green(pixel) - red(pixel) > 45 && green(pixel) - blue(pixel) > 54;
+    }
+
+    private boolean validTail(ReplayPixels image, int start, int y) {
+        // Compression can blend two pixels on each side of the red animation.
+        int first = start;
+        while (first <= RIGHT && first < start + 3 && !isDamageTrail(image.get(first, y))) first++;
+        int end = first;
+        while (end <= RIGHT && isDamageTrail(image.get(end, y))) end++;
+        boolean trail = first - start <= 2 && end - first >= 2;
+        int noise = 0;
+        for (int x = trail ? end : start; x <= RIGHT; x++) {
+            int pixel = image.get(x, y);
+            if (isDark(pixel)) continue;
+            if (trail && (x >= end + 2 || isHealthGreen(pixel))) return false;
+            if (++noise > 3) return false;
+        }
+        return true;
+    }
+
+    private boolean isDamageTrail(int pixel) {
+        return red(pixel) > 105 && red(pixel) - Math.max(green(pixel), blue(pixel)) > 48;
     }
 
     private boolean isDark(int pixel) {

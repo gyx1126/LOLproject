@@ -1,4 +1,4 @@
-import { formatPosition } from "./replay-display.js";
+import { formatHealth, formatPosition } from "./replay-display.js";
 
 export function setupDamage(jump) {
     const button = document.querySelector("#damage-button");
@@ -19,11 +19,10 @@ export function setupDamage(jump) {
             if (active !== request) return;
             if (!response.ok) throw new Error();
             result.textContent = report.cause + "。" + report.detail;
-            const labels = { HIGH: "高", MEDIUM: "中", LOW: "低" };
             for (const [index, time] of report.times.entries()) {
                 const link = document.createElement("button");
                 link.type = "button";
-                link.textContent = formatPosition(time) + " · " + (labels[report.health[index]] ?? "未知");
+                link.textContent = formatPosition(time) + " · " + formatHealth(report.health[index], report.fills?.[index]);
                 link.addEventListener("click", () => jump(time));
                 times.append(link);
             }

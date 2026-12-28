@@ -10,13 +10,20 @@ public final class ReplayVision {
     public Observation inspect(BufferedImage image) {
         if (PlayerHud.supports(image)) {
             var pixels = PlayerHud.normalize(image);
-            return new Observation(health.detectPlayer(image), wave.detect(pixels), camera.detect(pixels));
+            return observe(pixels, health.detectPlayer(image));
         }
         if (image.getWidth() != ReplayPixels.WIDTH || image.getHeight() != ReplayPixels.HEIGHT) {
             return new Observation(Health.UNKNOWN, Wave.UNKNOWN, Camera.UNKNOWN);
         }
         var pixels = new ReplayPixels(image);
-        return new Observation(health.detect(pixels), wave.detect(pixels), camera.detect(pixels));
+        return observe(pixels, health.detect(pixels));
+    }
+
+    private Observation observe(ReplayPixels pixels, HealthFill fill) {
+        var band = health.band(fill);
+        // Large gaps can be overlays rather than an edge of the health bar.
+        if (fill != null && fill.max() - fill.min() > 12) fill = null;
+        return new Observation(band, wave.detect(pixels), camera.detect(pixels), fill);
     }
 
     public enum Health { HIGH, MEDIUM, LOW, UNKNOWN }
@@ -25,5 +32,9 @@ public final class ReplayVision {
 
     public enum Camera { UNKNOWN, UPPER_LEFT, UPPER_RIGHT, LOWER_LEFT, LOWER_RIGHT }
 
-    public record Observation(Health health, Wave wave, Camera camera) {}
+    public record Observation(Health health, Wave wave, Camera camera, HealthFill fill) {
+        public Observation(Health health, Wave wave, Camera camera) {
+            this(health, wave, camera, null);
+        }
+    }
 }

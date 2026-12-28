@@ -2,6 +2,7 @@ import { setupDamage } from "./damage.js";
 import { formatPosition, showObservation } from "./replay-display.js";
 
 const healthChanges = {
+    FILL_DROP: "后帧血条比例下降",
     LOWER_BAND: "后帧比前帧低一档或更多",
     HIGHER_BAND: "后帧比前帧高一档或更多",
     SAME_BAND: "前后同档",
@@ -138,7 +139,7 @@ export function createTradeReview(jumpToEvidence) {
             slots.after.frame = after;
             candidateNote = unresolved
                 ? "中间画面不清，具体时间未知，请核对原片。"
-                : "根据血量降档生成，请核对原片。";
+                : "根据血条下降生成，请核对原片。";
             status.scrollIntoView({ block: "center" });
             return generateReview(true);
         },

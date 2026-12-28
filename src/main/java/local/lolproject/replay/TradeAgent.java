@@ -25,6 +25,7 @@ class TradeAgent {
 
     Report analyze(TradeReview review, Context context) {
         String hint = switch (review.healthChange()) {
+            case FILL_DROP -> "血条比例下降，请核对是否受击或生命上限发生变化。";
             case LOWER_BAND -> "血量档位下降，回看撤退时是否仍在承受小兵攻击。";
             case HIGHER_BAND -> "血量档位上升，回看期间是否有治疗或回复。";
             case SAME_BAND -> "前后同档，回看交战中血量最低的时刻。";

@@ -2,9 +2,24 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { findDrops, readHealth } from "../src/main/resources/static/health-drops.js";
 
+import { formatHealth } from "../src/main/resources/static/replay-display.js";
+
 const signal = new AbortController().signal;
 const high = { atMs: 0, health: "HIGH" };
 const low = { atMs: 30000, health: "LOW" };
+
+test("same-band drops use disjoint bounds, ignoring jitter and healing", async t => {
+    const fill = (min, max = min) => ({ min, max, width: 470 });
+    t.mock.method(globalThis, "fetch", async () => Response.json({ health: "HIGH", fill: fill(440, 441) }));
+    const start = await readHealth({ id: "a", atMs: 0, statusUrl: "/a" }, signal);
+    const next = { atMs: 5000, health: "HIGH", fill: fill(434, 437) };
+    const report = await findDrops([start, next, { ...start, atMs: 10000 },
+        { ...next, atMs: 15000, fill: fill(434, 438) }], assert.fail, signal);
+    assert.deepEqual(report.events, [{ before: start, after: next }]);
+    assert.equal(formatHealth("HIGH", start.fill), "高 · 约94%");
+    assert.equal(formatHealth("UNKNOWN", fill(352)), "约75%");
+    assert.equal(formatHealth("UNKNOWN", null), "未知");
+});
 
 test("candidate retains the actual refined and original job IDs for review", async t => {
     t.mock.method(globalThis, "fetch", async url => Response.json({

@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import local.lolproject.replay.LocalDamageModel.Finding;
 import local.lolproject.replay.LocalDamageModel.Source;
 import local.lolproject.replay.vision.ReplayVision;
+import local.lolproject.replay.vision.HealthFill;
 import local.lolproject.replay.vision.ReplayVision.Health;
 import org.junit.jupiter.api.Test;
 
@@ -18,6 +19,29 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class DamageAnalysisTests {
+    @Test
+    void validatesSameBandHitAtItsActualFrame() {
+        var start = measured(0, 440, 441);
+        var next = measured(200, 434, 438);
+        var hit = measured(400, 425, 430);
+        assertThat(TradeReview.compare(start, next).hasDrop()).isFalse();
+        assertThat(TradeReview.compare(next, hit).healthChange()).isEqualTo(TradeReview.HealthChange.FILL_DROP);
+        assertThat(TradeReview.compare(hit, start).hasDrop()).isFalse();
+        var evidence = new DamageEvidence(List.of(start, next, hit));
+        assertThat(evidence.hasDrop()).isTrue();
+        assertThat(DamageAnalysis.evaluate(new Finding(Source.TURRET, 2, true, true, false), evidence)
+                .cause()).isEqualTo("未知");
+        var result = DamageAnalysis.evaluate(new Finding(Source.TURRET, 3, true, true, false), evidence);
+        assertThat(result.cause()).isEqualTo("疑似防御塔攻击");
+        assertThat(result.fills()).containsExactly(start.observation().fill(), next.observation().fill(),
+                hit.observation().fill());
+    }
+
+    private TradeReview.Evidence measured(long time, int min, int max) {
+        return new TradeReview.Evidence(time, new ReplayVision.Observation(Health.HIGH,
+                ReplayVision.Wave.UNKNOWN, ReplayVision.Camera.UNKNOWN, new HealthFill(min, max, 470)));
+    }
+
     private final ObjectMapper mapper = new ObjectMapper();
     private final DamageEvidence frames = new DamageEvidence(List.of(frame(0, Health.HIGH), frame(1000, Health.MEDIUM),
             frame(2000, Health.UNKNOWN), frame(3000, Health.LOW), frame(4000, Health.LOW)));
