@@ -1,0 +1,62 @@
+package local.lolproject.replay;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.UUID;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+
+import static local.lolproject.replay.DamageDataset.*;
+import static org.mockito.Mockito.*;
+
+class DamageBenchmark {
+    private final ObjectMapper json = new ObjectMapper();
+    private final FfmpegFrameExtractor extractor = new FfmpegFrameExtractor("");
+    private final LocalDamageModel model = spy(new LocalDamageModel(json));
+
+    @Test
+    void replayLocalLabels() throws Exception {
+        var root = Path.of("data", "damage-set");
+        var samples = parse(Files.readAllLines(root.resolve("labels.csv")));
+        var predictions = new ArrayList<Prediction>();
+        for (var sample : samples) {
+            Path file = Path.of(System.getProperty("video" + sample.video()));
+            var prediction = predict(file, sample);
+            predictions.add(prediction);
+            System.out.println(sample.video() + " " + sample.startMs() + " " + prediction.cause()
+                    + " " + prediction.detail());
+        }
+        var metrics = measure(predictions);
+        System.out.println(metrics.summary());
+        json.writerWithDefaultPrettyPrinter().writeValue(root.resolve("report.json").toFile(),
+                Map.of("metrics", metrics, "summary", metrics.summary(), "predictions", predictions));
+    }
+
+    private Prediction predict(Path file, Sample sample) throws Exception {
+        long start = sample.startMs(), end = sample.endMs();
+        // Substitute only the upload and job stores. All pixels and predictions come from the local pipeline.
+        var files = mock(ReplayFiles.class);
+        var jobs = mock(FrameJobs.class);
+        var replay = UUID.randomUUID();
+        var before = UUID.randomUUID();
+        var after = UUID.randomUUID();
+        when(files.require(replay)).thenReturn(file);
+        when(jobs.result(before)).thenReturn(extractor.extract(file, start));
+        when(jobs.result(after)).thenReturn(extractor.extract(file, end));
+        var observations = new FrameObservations(jobs);
+        var review = TradeReview.compare(new TradeReview.Evidence(start, observations.inspect(before)),
+                new TradeReview.Evidence(end, observations.inspect(after)));
+        clearInvocations(model);
+        var result = new DamageAnalysis(files, jobs, extractor, model).analyze(replay, before, after, review);
+        if (review.healthChange() == TradeReview.HealthChange.LOWER_BAND &&
+                (result.times().size() != 5 || result.detail().contains("模型不可用"))) {
+            throw new IllegalStateException(result.detail());
+        }
+        boolean called = mockingDetails(model).getInvocations().stream()
+                .anyMatch(call -> call.getMethod().getName().equals("classify"));
+        return new Prediction(sample, result.cause(), result.detail(), called);
+    }
+}
