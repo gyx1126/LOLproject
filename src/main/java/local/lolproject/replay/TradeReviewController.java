@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -20,8 +21,10 @@ class TradeReviewController {
     private final FrameObservations observations;
 
     private final TradeAgent agent;
+    private final DamageAnalysis damage;
 
-    TradeReviewController(FrameJobs jobs, FrameObservations observations, TradeAgent agent) {
+    TradeReviewController(FrameJobs jobs, FrameObservations observations, TradeAgent agent, DamageAnalysis damage) {
+        this.damage = damage;
         this.agent = agent;
         this.jobs = jobs;
         this.observations = observations;
@@ -42,6 +45,13 @@ class TradeReviewController {
         var context = new TradeAgent.Context(patch.strip(), hero.strip(), opponent.strip(), lane.strip());
         var review = inspect(replayId, beforeJobId, afterJobId);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(agent.analyze(review, context));
+    }
+
+    @PostMapping("/api/replays/{replayId}/damage-analysis")
+    DamageAnalysis.Result damage(@PathVariable UUID replayId, @RequestParam UUID beforeJobId,
+                                 @RequestParam UUID afterJobId) throws IOException {
+        var review = inspect(replayId, beforeJobId, afterJobId);
+        return damage.analyze(replayId, beforeJobId, afterJobId, review);
     }
 
     private TradeReview inspect(UUID replayId, UUID beforeJobId, UUID afterJobId) throws IOException {

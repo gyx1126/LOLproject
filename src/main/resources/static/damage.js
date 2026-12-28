@@ -1,0 +1,48 @@
+import { formatPosition } from "./replay-display.js";
+
+export function setupDamage(jump) {
+    const button = document.querySelector("#damage-button");
+    const result = document.querySelector("#damage-result");
+    const times = document.querySelector("#damage-times");
+    let url;
+    let active;
+
+    button.addEventListener("click", async () => {
+        const request = new AbortController();
+        active = request;
+        button.disabled = true;
+        times.replaceChildren();
+        result.textContent = "正在补帧并分析，请稍候…";
+        try {
+            const response = await fetch(url, { method: "POST", signal: request.signal });
+            const report = await response.json();
+            if (active !== request) return;
+            if (!response.ok) throw new Error();
+            result.textContent = report.cause + "。" + report.detail;
+            for (const time of report.times) {
+                const link = document.createElement("button");
+                link.type = "button";
+                link.textContent = formatPosition(time);
+                link.addEventListener("click", () => jump(time));
+                times.append(link);
+            }
+        } catch {
+            if (active === request) result.textContent = "未知。分析失败，请重新生成复盘卡后重试。";
+        } finally {
+            if (active === request) {
+                button.disabled = false;
+                active = undefined;
+            }
+        }
+    });
+
+    return (id, beforeJobId, afterJobId) => {
+        active?.abort();
+        active = undefined;
+        button.disabled = !id;
+        result.textContent = id ? "掉血原因未知。可启动 start-model.cmd 后分析。" : "";
+        times.replaceChildren();
+        const params = new URLSearchParams({ beforeJobId, afterJobId });
+        url = "/api/replays/" + id + "/damage-analysis?" + params;
+    };
+}

@@ -178,6 +178,13 @@ class ReplayApplicationTests {
                 TradeReview.HealthChange.UNKNOWN));
         assertThat(client.getForObject(path, TradeReview.class, before, after)).isEqualTo(response.getBody());
 
+        String damagePath = path.replace("trade-review", "damage-analysis");
+        var damage = client.postForObject(damagePath, null, DamageAnalysis.Result.class, before, after);
+        assertThat(damage.cause()).isEqualTo("未知");
+        assertThat(damage.times()).isEmpty();
+        assertThat(client.postForEntity(damagePath, null, String.class, after, before).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+
         assertThat(client.getForEntity(path, String.class, after, before).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(client.getForEntity(path, String.class, before, before).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(client.getForEntity(path, String.class, before, UUID.randomUUID()).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);

@@ -1,3 +1,4 @@
+import { setupDamage } from "./damage.js";
 import { formatPosition, showObservation } from "./replay-display.js";
 
 const healthChanges = {
@@ -7,6 +8,7 @@ const healthChanges = {
 };
 
 export function createTradeReview(jumpToEvidence) {
+    const resetDamage = setupDamage(jumpToEvidence);
     const generate = document.querySelector("#generate-trade-review");
     const status = document.querySelector("#trade-status");
     const card = document.querySelector("#trade-card");
@@ -40,6 +42,7 @@ export function createTradeReview(jumpToEvidence) {
     }
 
     function clearCard() {
+        resetDamage();
         request?.abort();
         request = undefined;
         card.hidden = true;
@@ -50,7 +53,7 @@ export function createTradeReview(jumpToEvidence) {
     for (const slot of Object.values(slots)) {
         slot.mark.addEventListener("click", () => {
             slot.frame = currentFrame;
-            if (candidateNote) candidateNote = "已手动调整标记，掉血原因未知。";
+            if (candidateNote) candidateNote = "已手动调整标记，请核对原片。";
             clearCard();
             updateControls();
             status.textContent = slots.before.frame && slots.after.frame && generate.disabled
@@ -115,6 +118,7 @@ export function createTradeReview(jumpToEvidence) {
             const note = document.querySelector("#drop-context");
             note.hidden = !candidateNote;
             note.textContent = candidateNote;
+            resetDamage(replayId, slots.before.frame.id, slots.after.frame.id);
             card.hidden = false;
             if (fromCandidate) card.scrollIntoView({ block: "start" });
             status.textContent = "已生成换血复盘。";
@@ -133,8 +137,8 @@ export function createTradeReview(jumpToEvidence) {
             slots.before.frame = before;
             slots.after.frame = after;
             candidateNote = unresolved
-                ? "掉血原因未知。中间画面不清，具体时间未知，请核对原片。"
-                : "掉血原因未知，请核对原片。";
+                ? "中间画面不清，具体时间未知，请核对原片。"
+                : "根据血量降档生成，请核对原片。";
             status.scrollIntoView({ block: "center" });
             return generateReview(true);
         },
