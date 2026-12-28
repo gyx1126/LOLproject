@@ -10,6 +10,22 @@ final class DamageDataset {
     record Prediction(Sample sample, String cause, String detail, boolean modelCalled) {}
     enum Verdict { CORRECT, WRONG, UNKNOWN, UNSCORED }
 
+    record Controls(int noHit, int falseAlarms, int unclear, int attributed) {}
+
+    static Controls controls(List<Prediction> predictions) {
+        int noHit = 0, falseAlarms = 0, unclear = 0, attributed = 0;
+        for (var p : predictions) {
+            if (p.sample.label == Label.NONE) {
+                noHit++;
+                if (!"未知".equals(p.cause)) falseAlarms++;
+            } else if (p.sample.label == Label.UNKNOWN) {
+                unclear++;
+                if (!"未知".equals(p.cause)) attributed++;
+            }
+        }
+        return new Controls(noHit, falseAlarms, unclear, attributed);
+    }
+
     static List<Sample> parse(List<String> lines) {
         if (lines.size() < 2 || !lines.getFirst().equals("video,startMs,endMs,hitMs,label,evidence")) {
             throw new IllegalArgumentException("缺少表头或样本");

@@ -33,6 +33,15 @@ class DamageDatasetTests {
     }
 
     @Test
+    void falseAlarmsDoNotMixWithAmbiguousSourcesOrKnownDamage() {
+        var predictions = List.of(row(Label.NONE, "疑似小兵攻击"), row(Label.NONE, "未知"),
+                row(Label.UNKNOWN, "疑似防御塔攻击"), row(Label.MINION, "疑似小兵攻击"));
+        assertEquals(new Controls(2, 1, 1, 1), controls(predictions));
+        assertEquals(new Metrics(1, 0, 0, 3), measure(predictions));
+        assertEquals(new Controls(0, 0, 0, 0), controls(List.of()));
+    }
+
+    @Test
     void noReferenceDoesNotMeanPerfectOrZeroAccuracy() {
         assertTrue(measure(List.of(row(Label.UNKNOWN, "未知"))).summary().contains("准确率 N/A"));
     }

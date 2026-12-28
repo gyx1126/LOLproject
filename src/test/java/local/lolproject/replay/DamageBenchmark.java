@@ -22,14 +22,29 @@ class DamageBenchmark {
 
     @Test
     void replayLocalLabels() throws Exception {
-        boolean player = Boolean.getBoolean("playerHud");
-        boolean practice = player || Boolean.getBoolean("practice");
-        var root = Path.of("data", player ? "player" : practice ? "practice" : "damage-set");
-        var videos = practice ? Files.readAllLines(root.resolve("videos.txt")) : List.<String>of();
+        var modes = List.of("playerHud", "practice", "controls", "holdout").stream()
+                .filter(Boolean::getBoolean).toList();
+        if (modes.size() > 1) throw new IllegalArgumentException("一次只能选择一组评测");
+        String mode = modes.isEmpty() ? "damage-set" : modes.getFirst();
+        var root = Path.of("data", mode.equals("playerHud") ? "player" : mode);
+        boolean listed = !modes.isEmpty();
+        var videos = listed ? Files.readAllLines(root.resolve("videos.txt")) : List.<String>of();
+        if (mode.equals("holdout")) {
+            HoldoutVideos.check(Files.readAllLines(root.resolve("history.txt")), videos);
+        }
         var samples = parse(Files.readAllLines(root.resolve("labels.csv")));
+        for (var sample : samples) {
+            if (listed != sample.video().startsWith("P")
+                    || (listed && Integer.parseInt(sample.video().substring(1)) > videos.size())) {
+                throw new IllegalArgumentException("录像编号与清单不符 " + sample.video());
+            }
+            if (mode.equals("controls") && sample.label() != Label.NONE) {
+                throw new IllegalArgumentException("未受击对照只接受 NONE");
+            }
+        }
         var predictions = new ArrayList<Prediction>();
         for (var sample : samples) {
-            Path file = practice ? Path.of(videos.get(Integer.parseInt(sample.video().substring(1)) - 1))
+            Path file = listed ? Path.of(videos.get(Integer.parseInt(sample.video().substring(1)) - 1))
                     : Path.of(System.getProperty("video" + sample.video()));
             var prediction = predict(file, sample);
             predictions.add(prediction);
@@ -37,10 +52,13 @@ class DamageBenchmark {
                     + " " + prediction.detail());
         }
         var metrics = measure(predictions);
+        var checks = controls(predictions);
+        System.out.println(checks);
         System.out.println(metrics.summary());
         json.writerWithDefaultPrettyPrinter().writeValue(root.resolve("report.json").toFile(),
-                Map.of("metrics", metrics, "summary", metrics.summary(), "predictions", predictions,
+                Map.of("controls", checks, "metrics", metrics, "summary", metrics.summary(), "predictions", predictions,
                         "windows", windows));
+        org.junit.jupiter.api.Assertions.assertEquals(0, checks.falseAlarms(), "未受击对照出现误报");
     }
 
     private Prediction predict(Path file, Sample sample) throws Exception {
@@ -57,6 +75,10 @@ class DamageBenchmark {
         var observations = new FrameObservations(jobs);
         var review = TradeReview.compare(new TradeReview.Evidence(start, observations.inspect(before)),
                 new TradeReview.Evidence(end, observations.inspect(after)));
+        if (sample.label() == Label.NONE && (review.before().observation().fill() == null
+                || review.after().observation().fill() == null)) {
+            throw new IllegalStateException("未受击对照缺少可读血条 " + sample.video() + " " + start);
+        }
         clearInvocations(model);
         var result = new DamageAnalysis(files, jobs, extractor, model).analyze(replay, before, after, review);
         windows.add(new Window(sample.video(), start, review, result));
