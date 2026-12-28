@@ -47,7 +47,7 @@ export function setupDamage(jump) {
         active?.abort();
         active = undefined;
         button.disabled = !id;
-        result.textContent = id ? "掉血原因未知。可启动 start-model.cmd 后分析。" : "";
+        result.textContent = id ? "掉血原因未知。1280×720 训练录像请标记 0.4 至 1.6 秒，其他布局可启动 start-model.cmd 辅助分析。" : "";
         times.replaceChildren();
         const params = new URLSearchParams({ beforeJobId, afterJobId });
         url = "/api/replays/" + id + "/damage-analysis?" + params;

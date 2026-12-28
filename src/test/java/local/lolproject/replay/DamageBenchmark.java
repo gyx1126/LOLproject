@@ -22,11 +22,14 @@ class DamageBenchmark {
 
     @Test
     void replayLocalLabels() throws Exception {
-        var root = Path.of("data", "damage-set");
+        boolean practice = Boolean.getBoolean("practice");
+        var root = Path.of("data", practice ? "practice" : "damage-set");
+        var videos = practice ? Files.readAllLines(root.resolve("videos.txt")) : List.<String>of();
         var samples = parse(Files.readAllLines(root.resolve("labels.csv")));
         var predictions = new ArrayList<Prediction>();
         for (var sample : samples) {
-            Path file = Path.of(System.getProperty("video" + sample.video()));
+            Path file = practice ? Path.of(videos.get(Integer.parseInt(sample.video().substring(1)) - 1))
+                    : Path.of(System.getProperty("video" + sample.video()));
             var prediction = predict(file, sample);
             predictions.add(prediction);
             System.out.println(sample.video() + " " + sample.startMs() + " " + prediction.cause()
@@ -57,7 +60,7 @@ class DamageBenchmark {
         var result = new DamageAnalysis(files, jobs, extractor, model).analyze(replay, before, after, review);
         windows.add(new Window(sample.video(), start, review, result));
         if (review.hasDrop() &&
-                (result.times().size() != 5 || result.detail().contains("补帧未完成")
+                ((result.times().size() != 5 && result.times().size() != 9) || result.detail().contains("补帧未完成")
                         || result.detail().contains("模型不可用") || result.detail().contains("已中断"))) {
             throw new IllegalStateException(result.detail());
         }

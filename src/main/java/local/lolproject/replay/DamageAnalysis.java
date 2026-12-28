@@ -12,6 +12,8 @@ import java.util.concurrent.Semaphore;
 import javax.imageio.ImageIO;
 
 import local.lolproject.replay.vision.HealthFill;
+import local.lolproject.replay.vision.OverheadBar;
+import local.lolproject.replay.vision.PracticeScene;
 import local.lolproject.replay.vision.ReplayVision;
 import local.lolproject.replay.vision.TowerScene;
 import org.springframework.stereotype.Service;
@@ -51,15 +53,22 @@ class DamageAnalysis {
         boolean inferring = false;
         try {
             var path = files.require(replayId);
-            for (int i = 0; i < 5; i++) {
-                long time = start + span * i / 4;
-                byte[] png = switch (i) {
-                    case 0 -> jobs.result(before);
-                    case 4 -> jobs.result(after);
-                    default -> extractor.extract(path, time);
-                };
+            var initial = review.before().observation().fill();
+            boolean cropped = initial != null && initial.width() == 80;
+            var practice = new ArrayList<PracticeScene>();
+            int intervals = cropped && span <= 1600 ? 8 : 4;
+            for (int i = 0; i <= intervals; i++) {
+                long time = start + span * i / intervals;
+                byte[] png = i == 0 ? jobs.result(before) : i == intervals ? jobs.result(after)
+                        : extractor.extract(path, time);
                 var image = ImageIO.read(new ByteArrayInputStream(png));
                 if (image == null) throw new IOException("Unreadable frame");
+                if (cropped) {
+                    var bar = OverheadBar.find(image);
+                    evidence.add(new TradeReview.Evidence(time, vision.croppedObservation(bar)));
+                    practice.add(PracticeScene.inspect(image, bar));
+                    continue;
+                }
                 var observation = vision.inspect(image);
                 evidence.add(new TradeReview.Evidence(time, observation));
                 var previous = scenes.isEmpty() ? null : scenes.getLast().target();
@@ -67,6 +76,7 @@ class DamageAnalysis {
                 frames.add(preview(image));
             }
             var sequence = new DamageEvidence(evidence);
+            if (cropped) return PracticeDamage.classify(practice, sequence);
             var hit = TowerTrack.find(scenes, sequence, time -> {
                 var extra = ImageIO.read(new ByteArrayInputStream(extractor.extract(path, time)));
                 if (extra == null) throw new IOException("Unreadable extra frame");

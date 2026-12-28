@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Locale;
 
 final class DamageDataset {
-    enum Label { AUTO, SKILL, MINION, TURRET, MIXED, UNKNOWN }
+    enum Label { AUTO, SKILL, MINION, TURRET, MIXED, UNKNOWN, NONE }
     record Sample(String video, long startMs, long endMs, long hitMs, Label label, String evidence) {}
     record Prediction(Sample sample, String cause, String detail, boolean modelCalled) {}
     enum Verdict { CORRECT, WRONG, UNKNOWN, UNSCORED }
@@ -17,7 +17,7 @@ final class DamageDataset {
         var windows = new HashSet<String>();
         return lines.stream().skip(1).map(line -> {
             var f = line.split(",", 6);
-            if (f.length != 6 || !f[0].matches("[AB]") || f[5].isBlank()) {
+            if (f.length != 6 || !f[0].matches("[AB]|P[1-9][0-9]{0,3}") || f[5].isBlank()) {
                 throw new IllegalArgumentException("请提供录像编号、时间、来源与证据");
             }
             var s = new Sample(f[0], Long.parseLong(f[1]), Long.parseLong(f[2]), Long.parseLong(f[3]),
@@ -32,7 +32,7 @@ final class DamageDataset {
     }
 
     static Verdict score(Label truth, String cause) {
-        if (truth == Label.UNKNOWN) return Verdict.UNSCORED;
+        if (truth == Label.UNKNOWN || truth == Label.NONE) return Verdict.UNSCORED;
         return switch (cause) {
             case "未知" -> Verdict.UNKNOWN;
             case "疑似英雄攻击或技能" -> truth == Label.AUTO || truth == Label.SKILL

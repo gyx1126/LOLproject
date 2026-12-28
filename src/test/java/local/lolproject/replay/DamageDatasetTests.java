@@ -26,6 +26,13 @@ class DamageDatasetTests {
     }
 
     @Test
+    void controlsAreExcludedFromDamageAccuracy() {
+        assertEquals(Label.NONE, parse(List.of(HEADER, "P10,100,700,400,NONE,未受击")).getFirst().label());
+        assertEquals(Verdict.UNSCORED, score(Label.NONE, "疑似防御塔攻击"));
+        assertThrows(IllegalArgumentException.class, () -> parse(List.of(HEADER, "P0,100,700,400,NONE,错误编号")));
+    }
+
+    @Test
     void noReferenceDoesNotMeanPerfectOrZeroAccuracy() {
         assertTrue(measure(List.of(row(Label.UNKNOWN, "未知"))).summary().contains("准确率 N/A"));
     }

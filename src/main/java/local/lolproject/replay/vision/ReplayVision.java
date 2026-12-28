@@ -8,6 +8,9 @@ public final class ReplayVision {
     private final MinimapDetector camera = new MinimapDetector();
 
     public Observation inspect(BufferedImage image) {
+        if (OverheadBar.supports(image)) {
+            return croppedObservation(OverheadBar.find(image));
+        }
         if (PlayerHud.supports(image)) {
             var pixels = PlayerHud.normalize(image);
             return observe(pixels, health.detectPlayer(image));
@@ -17,6 +20,11 @@ public final class ReplayVision {
         }
         var pixels = new ReplayPixels(image);
         return observe(pixels, health.detect(pixels));
+    }
+
+    public Observation croppedObservation(OverheadBar bar) {
+        var fill = bar == null ? null : bar.fill();
+        return new Observation(health.band(fill), Wave.UNKNOWN, Camera.UNKNOWN, fill);
     }
 
     private Observation observe(ReplayPixels pixels, HealthFill fill) {
