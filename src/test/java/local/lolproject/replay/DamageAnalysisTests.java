@@ -13,11 +13,35 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class DamageAnalysisTests {
     private final ObjectMapper mapper = new ObjectMapper();
-    private final List<TradeReview.Evidence> frames = List.of(frame(0, Health.HIGH), frame(1000, Health.MEDIUM),
-            frame(2000, Health.UNKNOWN), frame(3000, Health.LOW), frame(4000, Health.LOW));
+    private final DamageEvidence frames = new DamageEvidence(List.of(frame(0, Health.HIGH), frame(1000, Health.MEDIUM),
+            frame(2000, Health.UNKNOWN), frame(3000, Health.LOW), frame(4000, Health.LOW)));
+
+    @Test
+    void skipsInferenceAcrossUnreadableFramesAndKeepsTimeLabels() throws Exception {
+        var model = mock(LocalDamageModel.class);
+        var analysis = new DamageAnalysis(null, null, null, model);
+        var gap = new DamageEvidence(List.of(frame(0, Health.HIGH), frame(500, Health.UNKNOWN), frame(1000, Health.LOW)));
+        var result = analysis.classify(List.of(), gap);
+        verifyNoInteractions(model);
+        assertThat(result.cause()).isEqualTo("未知");
+        assertThat(result.times()).containsExactly(0L, 500L, 1000L);
+        assertThat(result.health()).containsExactly(Health.HIGH, Health.UNKNOWN, Health.LOW);
+    }
+
+    @Test
+    void stillInvokesModelOnVerifiableAdjacentDrop() throws Exception {
+        var model = mock(LocalDamageModel.class);
+        var analysis = new DamageAnalysis(null, null, null, model);
+        List<byte[]> images = List.of(new byte[1], new byte[1], new byte[1], new byte[1], new byte[1]);
+        when(model.classify(images)).thenReturn(new Finding(Source.CHAMPION, 2, true, true, false));
+        assertThat(analysis.classify(images, frames).cause()).isEqualTo("疑似英雄攻击或技能");
+    }
 
     private static TradeReview.Evidence frame(long time, Health health) {
         return new TradeReview.Evidence(time, new ReplayVision.Observation(

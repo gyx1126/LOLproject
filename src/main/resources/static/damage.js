@@ -19,10 +19,11 @@ export function setupDamage(jump) {
             if (active !== request) return;
             if (!response.ok) throw new Error();
             result.textContent = report.cause + "。" + report.detail;
-            for (const time of report.times) {
+            const labels = { HIGH: "高", MEDIUM: "中", LOW: "低" };
+            for (const [index, time] of report.times.entries()) {
                 const link = document.createElement("button");
                 link.type = "button";
-                link.textContent = formatPosition(time);
+                link.textContent = formatPosition(time) + " · " + (labels[report.health[index]] ?? "未知");
                 link.addEventListener("click", () => jump(time));
                 times.append(link);
             }

@@ -17,7 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class DamageAnalysis {
-    record Result(String cause, String detail, List<Long> times) {}
+    record Result(String cause, String detail, List<Long> times, List<ReplayVision.Health> health) {}
     private final Semaphore slot = new Semaphore(1);
     private final ReplayFiles files;
     private final FrameJobs jobs;
@@ -42,7 +42,6 @@ class DamageAnalysis {
             return unknown("请把前后标记调整到相隔 0.4 至 10 秒的掉血区间。", List.of());
         }
         if (!slot.tryAcquire()) return unknown("本机正在分析其他片段，请稍后重试。", List.of());
-        var times = new ArrayList<Long>();
         var evidence = new ArrayList<TradeReview.Evidence>();
         var frames = new ArrayList<byte[]>();
         try {
@@ -58,34 +57,38 @@ class DamageAnalysis {
                 if (image == null) throw new IOException("Unreadable frame");
                 evidence.add(new TradeReview.Evidence(time, vision.inspect(image)));
                 frames.add(preview(image));
-                times.add(time);
             }
-            return evaluate(model.classify(frames), evidence);
+            return classify(frames, new DamageEvidence(evidence));
         } catch (IOException | ResponseStatusException failure) {
-            return unknown(frames.size() == 5 ? "模型不可用或输出无效，请检查 start-model.cmd。"
-                    : "补帧未完成，请等抽帧结束后重试。", times);
+            return new DamageEvidence(evidence).result("未知", frames.size() == 5
+                    ? "模型不可用或输出无效，请检查 start-model.cmd。" : "补帧未完成，请等抽帧结束后重试。");
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            return unknown("分析已中断。", times);
+            return new DamageEvidence(evidence).result("未知", "分析已中断。");
         } finally {
             slot.release();
         }
     }
 
-    static Result evaluate(LocalDamageModel.Finding finding, List<TradeReview.Evidence> evidence) {
-        var times = evidence.stream().map(TradeReview.Evidence::atMs).toList();
+    Result classify(List<byte[]> frames, DamageEvidence evidence) throws IOException, InterruptedException {
+        if (!evidence.hasDrop()) {
+            return evidence.result("未知", "相邻画面没有可核实的血量降档，已跳过模型。请回看并调整标记。");
+        }
+        return evaluate(model.classify(frames), evidence);
+    }
+
+    static Result evaluate(LocalDamageModel.Finding finding, DamageEvidence evidence) {
         int index = finding.hitFrame() - 1;
         if (!finding.sameTarget() || !finding.clearHit() || finding.mixed()
-                || finding.source() == LocalDamageModel.Source.UNKNOWN || index < 1 || index >= evidence.size()) {
-            return unknown("未能确认同一英雄受到单一来源的清晰命中。", times);
+                || finding.source() == LocalDamageModel.Source.UNKNOWN) {
+            return evidence.result("未知", "未能确认同一英雄受到单一来源的清晰命中。");
         }
-        var pair = TradeReview.compare(evidence.get(index - 1), evidence.get(index));
-        if (pair.healthChange() != TradeReview.HealthChange.LOWER_BAND) {
-            return unknown("命中附近缺少相邻血量降档证据。", times);
+        if (!evidence.dropsAt(index)) {
+            return evidence.result("未知", "命中附近缺少相邻血量降档证据。");
         }
         if (finding.source() == LocalDamageModel.Source.MINION
-                && pair.after().observation().wave() != ReplayVision.Wave.BOTH) {
-            return unknown("无法核对命中时双方小兵的位置。", times);
+                && evidence.frames().get(index).observation().wave() != ReplayVision.Wave.BOTH) {
+            return evidence.result("未知", "无法核对命中时双方小兵的位置。");
         }
         String cause = switch (finding.source()) {
             case CHAMPION -> "英雄攻击或技能";
@@ -93,12 +96,12 @@ class DamageAnalysis {
             case TURRET -> "防御塔攻击";
             case UNKNOWN -> "未知";
         };
-        return new Result("疑似" + cause, "模型在第 " + finding.hitFrame()
-                + " 帧提示命中，前后血量降档。请回看确认。", times);
+        return evidence.result("疑似" + cause, "模型在第 " + finding.hitFrame()
+                + " 帧提示命中，前后血量降档。请回看确认。");
     }
 
     private static Result unknown(String detail, List<Long> times) {
-        return new Result("未知", detail, times);
+        return new Result("未知", detail, times, List.of());
     }
 
     private static byte[] preview(BufferedImage image) throws IOException {
