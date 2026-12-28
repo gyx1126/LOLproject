@@ -13,6 +13,7 @@ import javax.imageio.ImageIO;
 
 import local.lolproject.replay.vision.HealthFill;
 import local.lolproject.replay.vision.OverheadBar;
+import local.lolproject.replay.vision.PlayerField;
 import local.lolproject.replay.vision.PracticeScene;
 import local.lolproject.replay.vision.ReplayVision;
 import local.lolproject.replay.vision.TowerScene;
@@ -56,7 +57,8 @@ class DamageAnalysis {
             var initial = review.before().observation().fill();
             boolean cropped = initial != null && initial.width() == 80;
             var practice = new ArrayList<PracticeScene>();
-            int intervals = cropped && span <= 1600 ? 8 : 4;
+            boolean player = initial != null && initial.width() == 470 && span >= 1200 && span <= 1600;
+            int intervals = player || (cropped && span <= 1600) ? 8 : 4;
             for (int i = 0; i <= intervals; i++) {
                 long time = start + span * i / intervals;
                 byte[] png = i == 0 ? jobs.result(before) : i == intervals ? jobs.result(after)
@@ -71,12 +73,22 @@ class DamageAnalysis {
                 }
                 var observation = vision.inspect(image);
                 evidence.add(new TradeReview.Evidence(time, observation));
+                if (player) {
+                    practice.add(PlayerField.inspect(image));
+                    if (i % 2 != 0) continue;
+                }
                 var previous = scenes.isEmpty() ? null : scenes.getLast().target();
                 scenes.add(TowerScene.inspect(image, observation.fill(), previous));
                 frames.add(preview(image));
             }
             var sequence = new DamageEvidence(evidence);
             if (cropped) return PracticeDamage.classify(practice, sequence);
+            if (player) {
+                if (MinionSequence.repeated(sequence)) return MinionSequence.classify(practice, sequence);
+                // The model expects five images. Keep hit indices aligned with their original times.
+                sequence = new DamageEvidence(List.of(evidence.get(0), evidence.get(2), evidence.get(4),
+                        evidence.get(6), evidence.get(8)));
+            }
             var hit = TowerTrack.find(scenes, sequence, time -> {
                 var extra = ImageIO.read(new ByteArrayInputStream(extractor.extract(path, time)));
                 if (extra == null) throw new IOException("Unreadable extra frame");

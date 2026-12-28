@@ -22,8 +22,9 @@ class DamageBenchmark {
 
     @Test
     void replayLocalLabels() throws Exception {
-        boolean practice = Boolean.getBoolean("practice");
-        var root = Path.of("data", practice ? "practice" : "damage-set");
+        boolean player = Boolean.getBoolean("playerHud");
+        boolean practice = player || Boolean.getBoolean("practice");
+        var root = Path.of("data", player ? "player" : practice ? "practice" : "damage-set");
         var videos = practice ? Files.readAllLines(root.resolve("videos.txt")) : List.<String>of();
         var samples = parse(Files.readAllLines(root.resolve("labels.csv")));
         var predictions = new ArrayList<Prediction>();

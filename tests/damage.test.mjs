@@ -22,6 +22,7 @@ test("jump to refined contact; clear stale hit on an inconclusive review", async
     const reset = setupDamage(time => { position = time; });
     reset("test", "a", "b");
     assert.match(elements["#damage-result"].textContent, /1280×720.*1\.6 秒/);
+    assert.match(elements["#damage-result"].textContent, /2880×1800.*小兵.*1\.2 至 1\.6 秒/);
     await button.click();
     assert.equal(links.length, 6);
     assert.match(links[0].textContent, /疑似命中 · 00:02\.250/);
