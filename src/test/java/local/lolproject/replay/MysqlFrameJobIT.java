@@ -85,6 +85,9 @@ class MysqlFrameJobIT {
     private void migrate(DataSource pool, MysqlFrameJobStore target) throws Exception {
         var source = dir.resolve("录像 任务.sqlite3");
         UUID done, failed, running;
+        UUID reportId;
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var snapshot = ReportStoreTests.sample("武器", "疑似小兵攻击");
         byte[] png = {9, 8, 7};
         try (var sqlite = new SqliteFrameJobStore(source.toString())) {
             new ReplayCatalog(sqlite, new ReplayFiles(dir.toString())).registerLegacy(
@@ -95,12 +98,16 @@ class MysqlFrameJobIT {
             sqlite.fail(sqlite.claimNext().orElseThrow(), "视频不可用");
             running = sqlite.submit(replay, 3, 9).orElseThrow().id();
             sqlite.claimNext().orElseThrow();
+            reportId = new ReportStore(sqlite, json).save(replay, snapshot);
             assertThrows(IOException.class, () -> FrameJobMigration.copy(source, pool));
         }
         byte[] original = Files.readAllBytes(source);
         assertEquals(3, FrameJobMigration.copy(source, pool));
         assertEquals(3, FrameJobMigration.copy(source, pool));
         assertArrayEquals(original, Files.readAllBytes(source));
+        var reports = new ReportStore(target, json);
+        assertEquals(snapshot, reports.find(reportId).orElseThrow().snapshot());
+        assertEquals(1, reports.search(new ReportStore.Filter("武器", "剑姬", "疑似小兵攻击", null, null), 1, 5).total());
         var library = new ReplayCatalog(target, new ReplayFiles(dir.toString()));
         var video = library.page(1, 5).items().getFirst();
         assertEquals("录像.mp4", video.name());

@@ -119,7 +119,7 @@ export function createTradeReview(jumpToEvidence) {
             const note = document.querySelector("#drop-context");
             note.hidden = !candidateNote;
             note.textContent = candidateNote;
-            resetDamage(replayId, slots.before.frame.id, slots.after.frame.id);
+            resetDamage(replayId, slots.before.frame.id, slots.after.frame.id, params);
             card.hidden = false;
             if (fromCandidate) card.scrollIntoView({ block: "start" });
             status.textContent = "已生成换血复盘。";

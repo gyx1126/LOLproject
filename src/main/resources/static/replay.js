@@ -1,4 +1,5 @@
 import { setupLibrary } from "./library.js";
+import { setupReports } from "./reports.js";
 import { setupBatch } from "./batch.js";
 import { formatPosition, showObservation } from "./replay-display.js";
 import { createTradeReview } from "./trade-review.js";
@@ -35,7 +36,14 @@ const refreshLibrary = setupLibrary((item, atMs) => {
 });
 
 let pendingTime;
-function showReplay(item, atMs) {
+let loadPreview;
+setupReports((item, atMs) => {
+    showReplay(item, atMs, false);
+    playback.scrollIntoView({ block: "start" });
+});
+
+function showReplay(item, atMs, preview = true) {
+    loadPreview = preview;
     seekButton.disabled = true;
     seekStatus.textContent = "";
     timestamp.value = "";
@@ -114,7 +122,8 @@ video.addEventListener("loadedmetadata", () => {
         const atMs = pendingTime;
         pendingTime = undefined;
         video.currentTime = atMs / 1000;
-        previewFrame(atMs);
+        if (loadPreview) previewFrame(atMs);
+        else seekStatus.textContent = `报告回看 · ${formatPosition(atMs)}`;
     }
 });
 video.addEventListener("error", () => {

@@ -44,6 +44,37 @@
             <nav class="row" id="task-pages" aria-label="任务分页"></nav>
         </dialog>
     </section>
+    <section class="panel library" aria-labelledby="reports-title">
+        <div class="row library-head">
+            <h2 id="reports-title">复盘报告 <small id="report-count"></small></h2>
+            <button id="report-refresh" type="button" class="secondary">刷新</button>
+        </div>
+        <form id="report-filter" class="row">
+            <label>选中英雄<input name="hero" maxlength="64" placeholder="英雄全名"></label>
+            <label>对线英雄<input name="opponent" maxlength="64" placeholder="英雄全名"></label>
+            <label>伤害来源<select name="cause">
+                <option value="">全部来源</option>
+                <option value="疑似小兵攻击">小兵</option>
+                <option value="疑似防御塔攻击">防御塔</option>
+                <option value="疑似英雄攻击或技能">英雄攻击或技能</option>
+                <option>未知</option>
+            </select></label>
+            <label>分析日期从<input name="start" type="date"></label>
+            <label>至（含当天）<input name="end" type="date"></label>
+            <div class="row"><button type="submit">筛选</button>
+                <button type="button" class="secondary" id="report-clear">重置</button></div>
+        </form>
+        <p role="status" id="report-message"></p>
+        <div id="report-items"></div>
+        <nav class="row" id="report-pages" aria-label="报告分页"></nav>
+        <dialog id="report-dialog" aria-labelledby="detail-heading">
+            <div class="row library-head">
+                <h2 id="detail-heading">报告详情</h2>
+                <button type="button" id="report-close">关闭</button>
+            </div>
+            <div id="report-detail"></div>
+        </dialog>
+    </section>
     <section class="panel" id="playback" aria-labelledby="playback-heading" hidden>
         <h2 id="playback-heading">回看录像</h2>
         <video id="video" controls playsinline preload="metadata" tabindex="0"></video>
@@ -81,7 +112,7 @@
             <h2 id="trade-heading">换血复盘</h2>
             <p>保持录像选中同一位英雄，在一次交战前后各提取一张画面并标记。</p>
             <details id="case-context">
-                <summary>高手对照条件（选填）</summary>
+                <summary>报告英雄与高手对照条件（选填）</summary>
                 <div class="row">
                     <label>版本 <input name="patch" size="7"></label>
                     <label>选中英雄 <input name="hero" size="10"></label>
@@ -114,7 +145,7 @@
                 <p id="drop-context" hidden></p>
                 <p id="trade-hint"></p>
                 <h3>掉血原因</h3>
-                <button id="damage-button" type="button">本地分析掉血原因</button>
+                <button id="damage-button" type="button">本地分析掉血原因并保存报告</button>
                 <p id="damage-result" role="status"></p>
                 <div id="damage-times" class="row"></div>
                 <h3>高手对照</h3>

@@ -19,6 +19,12 @@ export function setupDamage(jump) {
             if (active !== request) return;
             if (!response.ok) throw new Error();
             result.textContent = report.cause + "。" + report.detail;
+            if (response.headers.get("X-Report-Id")) {
+                result.textContent += " 已保存到复盘报告。";
+                document.dispatchEvent(new Event("report-saved"));
+            } else if (report.origin === "UNAVAILABLE") {
+                result.textContent += " 本次未保存。";
+            }
             if (Number.isSafeInteger(report.contactMs)) {
                 const contact = document.createElement("button");
                 contact.type = "button";
@@ -43,13 +49,15 @@ export function setupDamage(jump) {
         }
     });
 
-    return (id, beforeJobId, afterJobId) => {
+    return (id, beforeJobId, afterJobId, context) => {
         active?.abort();
         active = undefined;
         button.disabled = !id;
         result.textContent = id ? "掉血原因未知。1280×720 训练录像请标记 0.4 至 1.6 秒。2880×1800 玩家视角检查小兵连续伤害时，请标记 1.2 至 1.6 秒。其他情况可启动 start-model.cmd 辅助分析。" : "";
         times.replaceChildren();
-        const params = new URLSearchParams({ beforeJobId, afterJobId });
+        const params = new URLSearchParams(context);
+        params.set("beforeJobId", beforeJobId);
+        params.set("afterJobId", afterJobId);
         url = "/api/replays/" + id + "/damage-analysis?" + params;
     };
 }

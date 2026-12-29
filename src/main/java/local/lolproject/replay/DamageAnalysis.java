@@ -22,8 +22,18 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class DamageAnalysis {
+    enum Origin { RULE, MODEL, UNAVAILABLE }
     record Result(String cause, String detail, List<Long> times, List<ReplayVision.Health> health,
-                  List<HealthFill> fills, Long contactMs) {}
+                  List<HealthFill> fills, Long contactMs, Origin origin) {
+        Result(String cause, String detail, List<Long> times, List<ReplayVision.Health> health,
+               List<HealthFill> fills, Long contactMs) {
+            this(cause, detail, times, health, fills, contactMs, Origin.RULE);
+        }
+
+        Result from(Origin source) {
+            return new Result(cause, detail, times, health, fills, contactMs, source);
+        }
+    }
     private final Semaphore slot = new Semaphore(1);
     private final ReplayFiles files;
     private final FrameJobs jobs;
@@ -47,7 +57,7 @@ class DamageAnalysis {
         if (span < 400 || span > 10000) {
             return unknown("请把前后标记调整到相隔 0.4 至 10 秒的掉血区间。", List.of());
         }
-        if (!slot.tryAcquire()) return unknown("本机正在分析其他片段，请稍后重试。", List.of());
+        if (!slot.tryAcquire()) return unknown("本机正在分析其他片段，请稍后重试。", List.of()).from(Origin.UNAVAILABLE);
         var evidence = new ArrayList<TradeReview.Evidence>();
         var frames = new ArrayList<byte[]>();
         var scenes = new ArrayList<TowerScene>();
@@ -103,10 +113,10 @@ class DamageAnalysis {
             return classify(frames, sequence);
         } catch (IOException | ResponseStatusException failure) {
             return new DamageEvidence(evidence).result("未知", inferring
-                    ? "模型不可用或输出无效，请检查 start-model.cmd。" : "补帧未完成，请等抽帧结束后重试。");
+                    ? "模型不可用或输出无效，请检查 start-model.cmd。" : "补帧未完成，请等抽帧结束后重试。").from(Origin.UNAVAILABLE);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            return new DamageEvidence(evidence).result("未知", "分析已中断。");
+            return new DamageEvidence(evidence).result("未知", "分析已中断。").from(Origin.UNAVAILABLE);
         } finally {
             slot.release();
         }
@@ -116,7 +126,7 @@ class DamageAnalysis {
         if (!evidence.hasDrop()) {
             return evidence.result("未知", "相邻画面没有可核实的血条下降，已跳过模型。请回看并调整标记。");
         }
-        return evaluate(model.classify(frames), evidence);
+        return evaluate(model.classify(frames), evidence).from(Origin.MODEL);
     }
 
     static Result evaluate(LocalDamageModel.Finding finding, DamageEvidence evidence) {

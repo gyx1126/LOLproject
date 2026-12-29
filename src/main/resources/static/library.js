@@ -43,7 +43,9 @@ function row(title, lines, actions) {
 const byId = id => document.getElementById(id);
 
 // A later page request or a closed dialog must supersede any in-flight response.
-function pages(prefix, size, render, active) {
+export { element, button, row };
+
+export function pages(prefix, size, render, active = () => false) {
     let request, timer, base, page = 1;
     const items = byId(prefix + "-items");
     const nav = byId(prefix + "-pages");
@@ -62,13 +64,17 @@ function pages(prefix, size, render, active) {
         base = url;
         page = number;
         try {
-            const response = await fetch(`${base}?page=${page}&size=${size}`, { signal: current.signal });
+            const separator = base.includes("?") ? "&" : "?";
+            const response = await fetch(`${base}${separator}page=${page}&size=${size}`, { signal: current.signal });
             if (!response.ok) throw new Error();
             const data = await response.json();
             if (current.signal.aborted) return;
             const last = Math.ceil(data.total / size);
             if (prefix === "history") byId("history-count").textContent = data.total + " 段";
-            message.textContent = data.total ? "" : prefix === "history" ? "还没有录像，导入后可从这里继续回看。" : "还没有抽帧任务。";
+            if (prefix === "report") byId("report-count").textContent = data.total + " 份";
+            const empty = { history: "还没有录像，导入后可从这里继续回看。", task: "还没有抽帧任务。",
+                report: "没有匹配的报告。生成换血复盘后点击「本地分析掉血原因并保存报告」。" };
+            message.textContent = data.total ? "" : empty[prefix];
             items.replaceChildren(...data.items.map(render));
             nav.replaceChildren();
             if (last > 1) nav.append(button("上一页", () => load(base, page - 1), page <= 1),

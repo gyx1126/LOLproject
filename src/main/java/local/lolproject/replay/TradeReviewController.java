@@ -22,8 +22,11 @@ class TradeReviewController {
 
     private final TradeAgent agent;
     private final DamageAnalysis damage;
+    private final ReportStore reports;
 
-    TradeReviewController(FrameJobs jobs, FrameObservations observations, TradeAgent agent, DamageAnalysis damage) {
+    TradeReviewController(FrameJobs jobs, FrameObservations observations, TradeAgent agent, DamageAnalysis damage,
+                          ReportStore reports) {
+        this.reports = reports;
         this.damage = damage;
         this.agent = agent;
         this.jobs = jobs;
@@ -48,10 +51,23 @@ class TradeReviewController {
     }
 
     @PostMapping("/api/replays/{replayId}/damage-analysis")
-    DamageAnalysis.Result damage(@PathVariable UUID replayId, @RequestParam UUID beforeJobId,
-                                 @RequestParam UUID afterJobId) throws IOException {
+    ResponseEntity<DamageAnalysis.Result> damage(@PathVariable UUID replayId, @RequestParam UUID beforeJobId,
+            @RequestParam UUID afterJobId, @RequestParam(defaultValue = "") String patch,
+            @RequestParam(defaultValue = "") String hero, @RequestParam(defaultValue = "") String opponent,
+            @RequestParam(defaultValue = "") String lane) throws IOException {
+        if (hero.length() > 64 || opponent.length() > 64 || patch.length() > 64 || lane.length() > 64) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "复盘条件最多 64 个字符");
+        }
         var review = inspect(replayId, beforeJobId, afterJobId);
-        return damage.analyze(replayId, beforeJobId, afterJobId, review);
+        var context = new TradeAgent.Context(patch.strip(), hero.strip(), opponent.strip(), lane.strip());
+        var result = damage.analyze(replayId, beforeJobId, afterJobId, review);
+        var response = ResponseEntity.ok().cacheControl(CacheControl.noStore());
+        if (result.origin() != DamageAnalysis.Origin.UNAVAILABLE) {
+            var snapshot = new ReportStore.Snapshot(beforeJobId, afterJobId, context, agent.analyze(review, context), result);
+            UUID id = reports.save(replayId, snapshot);
+            response.header("X-Report-Id", id.toString());
+        }
+        return response.body(result);
     }
 
     private TradeReview inspect(UUID replayId, UUID beforeJobId, UUID afterJobId) throws IOException {

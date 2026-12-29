@@ -199,6 +199,21 @@ class ReplayApplicationTests {
         var damage = client.postForObject(damagePath, null, DamageAnalysis.Result.class, before, after);
         assertThat(damage.cause()).isEqualTo("未知");
         assertThat(damage.times()).isEmpty();
+        var saved = client.postForEntity(damagePath + "&hero=Garen&opponent=Darius", null,
+                DamageAnalysis.Result.class, before, after);
+        String savedId = saved.getHeaders().getFirst("X-Report-Id");
+        assertThat(savedId).isNotBlank();
+        var detail = client.getForObject("/api/reports/" + savedId, ReportStore.Detail.class);
+        assertThat(detail.snapshot().damage()).isEqualTo(damage);
+        assertThat(detail.snapshot().trade().review()).isEqualTo(response.getBody());
+        assertThat(detail.summary().hero()).isEqualTo("Garen");
+        assertThat(client.getForObject("/api/reports?hero=Garen&opponent=Darius", ReportStore.Page.class).total()).isOne();
+        assertThat(client.getForEntity("/api/reports?from=20&until=10", String.class).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(client.getForEntity("/api/reports?size=51", String.class).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(client.getForEntity("/api/reports/" + UUID.randomUUID(), String.class).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(client.postForEntity(damagePath, null, String.class, after, before).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
 
