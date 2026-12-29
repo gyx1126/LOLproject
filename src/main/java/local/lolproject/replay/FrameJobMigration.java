@@ -46,6 +46,7 @@ final class FrameJobMigration {
                     total++;
                 }
                 if (existing != 0 && existing != total) throw new IllegalStateException("目标库有其他任务，取消迁移");
+                ReplayCatalog.copy(sqlite, target);
                 return total;
             });
         }

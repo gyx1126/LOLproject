@@ -36,7 +36,7 @@ class MysqlQueue {
     }
 
     @Bean
-    FrameJobStore mysqlJobs(HikariDataSource pool) throws SQLException {
+    MysqlFrameJobStore mysqlJobs(HikariDataSource pool) throws SQLException {
         initialize(pool);
         return new MysqlFrameJobStore(pool);
     }
@@ -64,6 +64,7 @@ class MysqlQueue {
                         CHECK ((state = 'RUNNING') = (lease_until IS NOT NULL))
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                     """);
+            ReplayCatalog.create(c, true);
         }
     }
 

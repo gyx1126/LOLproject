@@ -93,6 +93,23 @@ class ReplayApplicationTests {
     }
 
     @Test
+    void repeatedVideoReusesLocationAndChecksPageBounds() {
+        byte[] content = {31, 32, 33};
+        var first = upload("first.mp4", content);
+        var again = upload("renamed.mp4", content);
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(again.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(again.getHeaders().getLocation()).isEqualTo(first.getHeaders().getLocation());
+        assertThat(again.getBody()).contains("\"duplicate\":true");
+        var page = client.getForObject("/api/replays?page=1&size=50", ReplayCatalog.Page.class);
+        assertThat(page.items()).extracting(ReplayCatalog.Entry::name).contains("first.mp4").doesNotContain("renamed.mp4");
+        for (String query : List.of("page=0", "size=0", "size=51")) {
+            assertThat(client.getForEntity("/api/replays?" + query, String.class).getStatusCode())
+                    .isEqualTo(HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    @Test
     void rejectsAnEmptyOrUnsupportedUpload() {
         assertThat(upload("empty.mp4", new byte[0]).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(upload("lane.webm", new byte[] {1}).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);

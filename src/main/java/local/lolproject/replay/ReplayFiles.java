@@ -21,6 +21,8 @@ class ReplayFiles {
         return directory.resolve(id + ".mp4");
     }
 
+    Path directory() { return directory; }
+
     Path require(UUID id) {
         Path path = path(id);
         if (!Files.isRegularFile(path)) {

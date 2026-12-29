@@ -31,10 +31,34 @@ class ReplayController {
 
     private final ReplayFiles replays;
     private final FfmpegFrameExtractor frames;
+    private final ReplayLibrary library;
+    private final ReplayCatalog catalog;
 
-    ReplayController(ReplayFiles replays, FfmpegFrameExtractor frames) {
+    ReplayController(ReplayFiles replays, FfmpegFrameExtractor frames, ReplayLibrary library, ReplayCatalog catalog) {
         this.replays = replays;
         this.frames = frames;
+        this.library = library;
+        this.catalog = catalog;
+    }
+
+    @GetMapping
+    ResponseEntity<ReplayCatalog.Page> history(@RequestParam(defaultValue = "1") int page,
+                                                @RequestParam(defaultValue = "5") int size) {
+        validate(page, size);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(catalog.page(page, size));
+    }
+
+    @GetMapping("/{id}/frame-jobs")
+    ResponseEntity<ReplayCatalog.Jobs> jobs(@PathVariable UUID id, @RequestParam(defaultValue = "1") int page,
+                                           @RequestParam(defaultValue = "10") int size) {
+        validate(page, size);
+        replays.require(id);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(catalog.jobs(id, page, size));
+    }
+
+    private static void validate(int page, int size) {
+        if (page < 1 || size < 1 || size > 50) throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "页码从 1 开始，每页可取 1 至 50 条。");
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -45,20 +69,10 @@ class ReplayController {
                     ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "请选择一个非空的 MP4 录像。"));
         }
 
-        UUID id = UUID.randomUUID();
-        Path target = replays.path(id);
-        Path directory = target.getParent();
-        Files.createDirectories(directory);
-        Path staged = Files.createTempFile(directory, "upload-", ".part");
-        try {
-            video.transferTo(staged.toFile());
-            Files.move(staged, target);
-        } finally {
-            Files.deleteIfExists(staged);
-        }
-
-        URI videoUrl = URI.create("/api/replays/" + id + "/video");
-        return ResponseEntity.created(videoUrl).body(new ImportedReplay(id, videoUrl));
+        var saved = library.store(video, filename);
+        URI videoUrl = URI.create("/api/replays/" + saved.id() + "/video");
+        return ResponseEntity.status(saved.duplicate() ? HttpStatus.OK : HttpStatus.CREATED).location(videoUrl)
+                .body(new ImportedReplay(saved.id(), videoUrl, saved.duplicate()));
     }
 
     @GetMapping("/{id}/video")
@@ -94,5 +108,5 @@ class ReplayController {
         return ProblemDetail.forStatusAndDetail(HttpStatus.PAYLOAD_TOO_LARGE, "录像大小超过 4 GB。");
     }
 
-    record ImportedReplay(UUID id, URI videoUrl) {}
+    record ImportedReplay(UUID id, URI videoUrl, boolean duplicate) {}
 }

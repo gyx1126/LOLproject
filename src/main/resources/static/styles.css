@@ -197,3 +197,21 @@ progress {
 #drop-results .row {
     margin-top: 10px;
 }
+
+.library .library-head, .library-item { justify-content: space-between; }
+.library h2 { margin: 0; }
+.library small, .library p, .library nav { font-size: 14px; color: #b5c5bb; }
+.library small { font-weight: 400; margin-left: 6px; }
+.library p:empty, .library nav:empty { display: none; }
+.library-item { border-top: 1px solid #36483d; padding: 14px 0; }
+.library-item p { margin: 4px 0 0; }
+.library-item > div:first-child { flex: 1 1 260px; min-width: 0; }
+.library-item strong, #task-name, #playback-heading, #import-status { overflow-wrap: anywhere; }
+.library button { font-size: 14px; padding: 6px 12px; }
+.library button.secondary { background: transparent; color: #addeb7; border-color: #496453; }
+.library button:disabled { opacity: .6; }
+.library nav { justify-content: center; margin-top: 8px; }
+#history-items, #task-items { margin-top: 12px; }
+#task-dialog { width: min(560px, 82vw); max-height: 75vh; background: #1b2721; color: #eef3ee;
+    border: 1px solid #496453; border-radius: 12px; padding: 22px; }
+#task-dialog::backdrop { background: #000a; }

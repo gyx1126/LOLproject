@@ -8,12 +8,20 @@ import javax.sql.DataSource;
 
 import static local.lolproject.replay.MysqlQueue.*;
 
-final class MysqlFrameJobStore implements FrameJobStore {
+final class MysqlFrameJobStore implements FrameJobStore, CatalogDatabase {
     private static final String SELECT = "SELECT id,replay_id,at_ms,state,error FROM frame_jobs WHERE ";
     private static final String OWNER = " WHERE id=? AND state='RUNNING' AND token=? AND lease_until>UTC_TIMESTAMP(6)";
     private final DataSource pool;
 
     MysqlFrameJobStore(DataSource pool) { this.pool = pool; }
+
+    @Override
+    public <T> T catalog(boolean write, Work<T> work) {
+        return transaction(pool, c -> {
+            if (write) lockSubmissions(c);
+            return work.run(c);
+        });
+    }
 
     @Override
     public Optional<FrameJob> submit(UUID replayId, long atMs, int pendingLimit) {

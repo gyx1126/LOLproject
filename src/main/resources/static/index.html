@@ -16,14 +16,33 @@
     <section class="panel" aria-labelledby="import-heading">
         <h2 id="import-heading">导入录像</h2>
         <form id="import-form">
-            <label for="video-file">MP4 录像（最大 4 GB）</label>
+            <label for="video-file">MP4 录像（可多选，每段最大 4 GB）</label>
             <div class="row">
-                <input id="video-file" name="video" type="file" accept=".mp4" required>
+                <input id="video-file" name="video" type="file" accept=".mp4" multiple required>
                 <button id="import-button" type="submit">导入</button>
             </div>
         </form>
         <progress id="upload-progress" aria-label="导入进度" max="100" hidden></progress>
         <p id="import-status" role="status">录像保存在本机。</p>
+    </section>
+    <section class="panel library" aria-labelledby="history-title">
+        <div class="row library-head">
+            <h2 id="history-title">录像历史 <small id="history-count"></small></h2>
+            <button id="history-refresh" type="button">刷新</button>
+        </div>
+        <p id="history-message" role="status"></p>
+        <div id="history-items"></div>
+        <nav class="row" id="history-pages" aria-label="录像分页"></nav>
+        <dialog id="task-dialog" aria-labelledby="task-title">
+            <div class="row library-head">
+                <h2 id="task-title">抽帧任务</h2>
+                <button id="task-close" type="button">关闭</button>
+            </div>
+            <p id="task-name"></p>
+            <p id="task-message" role="status"></p>
+            <div id="task-items"></div>
+            <nav class="row" id="task-pages" aria-label="任务分页"></nav>
+        </dialog>
     </section>
     <section class="panel" id="playback" aria-labelledby="playback-heading" hidden>
         <h2 id="playback-heading">回看录像</h2>

@@ -1,3 +1,4 @@
+import { setupLibrary } from "./library.js";
 import { setupBatch } from "./batch.js";
 import { formatPosition, showObservation } from "./replay-display.js";
 import { createTradeReview } from "./trade-review.js";
@@ -28,71 +29,94 @@ let replayId;
 let frameRequest;
 let frameUrl;
 
-importForm.addEventListener("submit", (event) => {
+const refreshLibrary = setupLibrary((item, atMs) => {
+    showReplay(item, atMs);
+    playback.scrollIntoView({ block: "start" });
+});
+
+let pendingTime;
+function showReplay(item, atMs) {
+    seekButton.disabled = true;
+    seekStatus.textContent = "";
+    timestamp.value = "";
+    frameRequest?.abort();
+    frameRequest = undefined;
+    clearFrame();
+    frameStatus.textContent = "";
+    frameButton.disabled = true;
+    replayId = item.id;
+    pendingTime = atMs;
+    tradeReview.reset(replayId);
+    resetBatch(replayId);
+    playback.hidden = false;
+    document.querySelector("#playback-heading").textContent = "回看录像 · " + item.name;
+    video.src = item.videoUrl ?? `/api/replays/${item.id}/video`;
+}
+
+function upload(file, prefix) {
+    return new Promise((resolve, reject) => {
+        const body = new FormData();
+        body.append("video", file);
+        const request = new XMLHttpRequest();
+        request.open("POST", "/api/replays");
+        request.responseType = "json";
+        request.upload.onprogress = event => {
+            if (event.lengthComputable) progress.value = event.loaded / event.total * 100;
+        };
+        request.upload.onload = () => { importStatus.textContent = prefix + " 正在核对并保存…"; };
+        request.onload = () => {
+            if ([200, 201].includes(request.status) && request.response?.videoUrl) resolve(request.response);
+            else reject(new Error(request.response?.detail ?? "导入失败，请重试。"));
+        };
+        request.onerror = () => reject(new Error("无法连接本地服务，请确认应用仍在运行。"));
+        request.send(body);
+    });
+}
+
+importForm.addEventListener("submit", async event => {
     event.preventDefault();
-    const file = fileInput.files[0];
-    if (!file || !/\.mp4$/i.test(file.name) || !file.size) {
-        importStatus.textContent = "请选择一个非空的 MP4 录像。";
-        return;
-    }
-    if (file.size > 4 * 1024 ** 3) {
-        importStatus.textContent = "录像大小超过 4 GB。";
-        return;
-    }
-
-    const body = new FormData();
-    body.append("video", file);
-    const request = new XMLHttpRequest();
-    request.open("POST", "/api/replays");
-    request.responseType = "json";
-    request.upload.addEventListener("progress", (event) => {
-        if (event.lengthComputable) {
-            progress.value = (event.loaded / event.total) * 100;
-        }
-    });
-    request.upload.addEventListener("load", () => {
-        importStatus.textContent = "正在保存录像…";
-    });
-    request.addEventListener("load", () => {
-        if (request.status !== 201 || !request.response?.videoUrl) {
-            importStatus.textContent = request.response?.detail ?? "导入失败，请重试。";
-            return;
-        }
-        importStatus.textContent = `已导入 ${file.name}。`;
-        seekButton.disabled = true;
-        seekStatus.textContent = "";
-        frameRequest?.abort();
-        frameRequest = undefined;
-        clearFrame();
-        frameStatus.textContent = "";
-        frameButton.disabled = true;
-        replayId = request.response.id;
-        tradeReview.reset(replayId);
-        resetBatch(replayId);
-        playback.hidden = false;
-        video.src = request.response.videoUrl;
-    });
-    request.addEventListener("error", () => {
-        importStatus.textContent = "无法连接本地服务，请确认应用仍在运行。";
-    });
-    request.addEventListener("loadend", () => {
-        fileInput.disabled = false;
-        importButton.disabled = false;
-        progress.hidden = true;
-    });
-
-    fileInput.disabled = true;
-    importButton.disabled = true;
-    progress.removeAttribute("value");
+    const files = [...fileInput.files];
+    if (!files.length || importButton.disabled) return;
+    fileInput.disabled = importButton.disabled = true;
     progress.hidden = false;
-    importStatus.textContent = "正在导入录像…";
-    request.send(body);
+    let added = 0, duplicates = 0, last;
+    const errors = [];
+    try {
+        for (const [index, file] of files.entries()) {
+            const prefix = `[${index + 1}/${files.length}] ${file.name}`;
+            progress.value = 0;
+            importStatus.textContent = prefix + " 正在导入…";
+            try {
+                if (!/\.mp4$/i.test(file.name) || !file.size) throw new Error("请选择非空 MP4。");
+                if (file.size > 4 * 1024 ** 3) throw new Error("录像大小超过 4 GB。");
+                const result = await upload(file, prefix);
+                if (result.duplicate) duplicates++;
+                else added++;
+                last = { ...result, name: file.name };
+            } catch (error) {
+                errors.push(file.name + " " + error.message);
+            }
+        }
+        importStatus.textContent = [`新增 ${added} 段，重复复用 ${duplicates} 段。`, ...errors].join(" ");
+        if (last) {
+            showReplay(last);
+            refreshLibrary(true);
+        }
+    } finally {
+        fileInput.disabled = importButton.disabled = false;
+        progress.hidden = true;
+    }
 });
 
 video.addEventListener("loadedmetadata", () => {
     seekButton.disabled = false;
+    if (pendingTime !== undefined) {
+        const atMs = pendingTime;
+        pendingTime = undefined;
+        video.currentTime = atMs / 1000;
+        previewFrame(atMs);
+    }
 });
-
 video.addEventListener("error", () => {
     seekButton.disabled = true;
     seekStatus.textContent = "浏览器无法播放该录像。请尝试使用 H.264 编码的 MP4。";
@@ -122,9 +146,11 @@ seekForm.addEventListener("submit", (event) => {
     seekStatus.textContent = `已跳转到 ${value}。`;
 });
 
-frameButton.addEventListener("click", async () => {
+frameButton.addEventListener("click", () => previewFrame(Math.round(video.currentTime * 1000)));
+
+async function previewFrame(atMs) {
     video.pause();
-    const atMs = Math.round(video.currentTime * 1000);
+
     const position = formatPosition(atMs);
     const request = new AbortController();
     frameRequest = request;
@@ -150,7 +176,7 @@ frameButton.addEventListener("click", async () => {
             updateFrameButton();
         }
     }
-});
+}
 
 async function showObservations(statusUrl, request) {
     let observed = {};
@@ -212,6 +238,7 @@ async function extractFrame(replayId, atMs, signal, status) {
         signal: signal,
     });
     let job = await response.json();
+    refreshLibrary();
     while (job.state === "QUEUED" || job.state === "RUNNING") {
         signal.throwIfAborted();
         status.textContent = job.state === "QUEUED"
@@ -221,6 +248,7 @@ async function extractFrame(replayId, atMs, signal, status) {
         response = await waitForFrameService(job.statusUrl, signal, status);
         job = await response.json();
     }
+    refreshLibrary();
     if (job.state !== "SUCCEEDED") throw new Error(job.error ?? "抽帧失败，请重试。");
     signal.throwIfAborted();
     return job;

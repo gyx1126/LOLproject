@@ -22,7 +22,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 @ConditionalOnProperty(name = "replay.store", havingValue = "sqlite", matchIfMissing = true)
-class SqliteFrameJobStore implements FrameJobStore, AutoCloseable {
+class SqliteFrameJobStore implements FrameJobStore, CatalogDatabase, AutoCloseable {
     private static final String METADATA = "id, replay_id, at_ms, state, error";
     private final FileLock ownership;
     private final Connection connection;
@@ -93,8 +93,18 @@ class SqliteFrameJobStore implements FrameJobStore, AutoCloseable {
                     )
                     """);
             statement.execute("CREATE INDEX IF NOT EXISTS frame_jobs_queue ON frame_jobs (state, queued_at)");
+            ReplayCatalog.create(opened, false);
             // The exclusive process lock guarantees every leftover RUNNING entry has lost its worker.
             statement.executeUpdate("UPDATE frame_jobs SET state = 'QUEUED' WHERE state = 'RUNNING'");
+        }
+    }
+
+    @Override
+    public synchronized <T> T catalog(boolean write, MysqlQueue.Work<T> work) {
+        try {
+            return work.run(connection);
+        } catch (SQLException failure) {
+            throw storageFailure(failure);
         }
     }
 

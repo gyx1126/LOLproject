@@ -82,11 +82,13 @@ class MysqlFrameJobIT {
         }
     }
 
-    private void migrate(DataSource pool, FrameJobStore target) throws Exception {
+    private void migrate(DataSource pool, MysqlFrameJobStore target) throws Exception {
         var source = dir.resolve("录像 任务.sqlite3");
         UUID done, failed, running;
         byte[] png = {9, 8, 7};
         try (var sqlite = new SqliteFrameJobStore(source.toString())) {
+            new ReplayCatalog(sqlite, new ReplayFiles(dir.toString())).registerLegacy(
+                    new ReplayCatalog.Video(replay, "录像.mp4", 100, 1000, 5000, 1920, 1080, "a".repeat(64)));
             done = sqlite.submit(replay, 1, 9).orElseThrow().id();
             sqlite.complete(sqlite.claimNext().orElseThrow(), png);
             failed = sqlite.submit(replay, 2, 9).orElseThrow().id();
@@ -99,6 +101,13 @@ class MysqlFrameJobIT {
         assertEquals(3, FrameJobMigration.copy(source, pool));
         assertEquals(3, FrameJobMigration.copy(source, pool));
         assertArrayEquals(original, Files.readAllBytes(source));
+        var library = new ReplayCatalog(target, new ReplayFiles(dir.toString()));
+        var video = library.page(1, 5).items().getFirst();
+        assertEquals("录像.mp4", video.name());
+        assertEquals(1, video.queued());
+        assertEquals(1, video.failed());
+        assertEquals(1, video.succeeded());
+        assertEquals(3, library.jobs(replay, 1, 2).total());
         assertArrayEquals(png, target.result(done).orElseThrow());
         assertEquals("视频不可用", target.find(failed).orElseThrow().error());
         assertEquals(FrameJob.State.QUEUED, target.find(running).orElseThrow().state());
