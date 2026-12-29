@@ -39,6 +39,11 @@ class FrameJobController {
         return ResponseEntity.status(status).location(view.statusUrl()).cacheControl(CacheControl.noStore()).body(view);
     }
 
+    @GetMapping("/api/frame-jobs/queue")
+    ResponseEntity<FrameDelivery.Status> queue() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(jobs.status());
+    }
+
     @GetMapping("/api/frame-jobs/{id}")
     ResponseEntity<JobView> status(@PathVariable UUID id) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(JobView.from(jobs.get(id)));

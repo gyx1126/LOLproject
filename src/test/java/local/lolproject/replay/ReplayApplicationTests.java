@@ -184,6 +184,9 @@ class ReplayApplicationTests {
         UUID before = awaitFrameJob(id, 200, FrameJob.State.SUCCEEDED);
         UUID after = awaitFrameJob(id, 1100, FrameJob.State.SUCCEEDED);
         UUID failed = awaitFrameJob(id, 5000, FrameJob.State.FAILED);
+        var queue = client.getForObject("/api/frame-jobs/queue", FrameDelivery.Status.class);
+        assertThat(queue.capacity()).isEqualTo(9);
+        assertThat(queue.deadLetters()).anyMatch(d -> d.jobId().equals(failed) && d.attempts() == 1);
         String path = "/api/replays/" + id + "/trade-review?beforeJobId={before}&afterJobId={after}";
 
         var response = client.getForEntity(path, TradeReview.class, before, after);

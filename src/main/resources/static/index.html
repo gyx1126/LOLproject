@@ -30,6 +30,11 @@
             <h2 id="history-title">录像历史 <small id="history-count"></small></h2>
             <button id="history-refresh" type="button">刷新</button>
         </div>
+        <details id="queue-panel">
+            <summary>抽帧队列与失败任务</summary>
+            <p id="queue-message" role="status"></p>
+            <div id="queue-failed"></div>
+        </details>
         <p id="history-message" role="status"></p>
         <div id="history-items"></div>
         <nav class="row" id="history-pages" aria-label="录像分页"></nav>

@@ -65,6 +65,7 @@ class MysqlQueue {
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                     """);
             ReplayCatalog.create(c, true);
+            FrameDelivery.create(c, true);
             ReportSchema.create(c, true);
         }
     }

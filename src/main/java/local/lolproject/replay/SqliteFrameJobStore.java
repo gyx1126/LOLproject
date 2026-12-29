@@ -24,6 +24,8 @@ import org.springframework.stereotype.Repository;
 @ConditionalOnProperty(name = "replay.store", havingValue = "sqlite", matchIfMissing = true)
 class SqliteFrameJobStore implements FrameJobStore, CatalogDatabase, AutoCloseable {
     private static final String METADATA = "id, replay_id, at_ms, state, error";
+    private static final String OWNER = " WHERE id=? AND state='RUNNING' AND EXISTS "
+            + "(SELECT 1 FROM frame_delivery WHERE job_id=frame_jobs.id AND receipt=?)";
     private final FileLock ownership;
     private final Connection connection;
 
@@ -94,6 +96,7 @@ class SqliteFrameJobStore implements FrameJobStore, CatalogDatabase, AutoCloseab
                     """);
             statement.execute("CREATE INDEX IF NOT EXISTS frame_jobs_queue ON frame_jobs (state, queued_at)");
             ReplayCatalog.create(opened, false);
+            FrameDelivery.create(opened, false);
             ReportSchema.create(opened, false);
             // The exclusive process lock guarantees every leftover RUNNING entry has lost its worker.
             statement.executeUpdate("UPDATE frame_jobs SET state = 'QUEUED' WHERE state = 'RUNNING'");
@@ -111,7 +114,8 @@ class SqliteFrameJobStore implements FrameJobStore, CatalogDatabase, AutoCloseab
 
     @Override
     public synchronized Optional<FrameJob> submit(UUID replayId, long atMs, int pendingLimit) {
-        execute("""
+        return write(c -> {
+            int changed = execute("""
                 INSERT INTO frame_jobs (id, replay_id, at_ms, state, queued_at)
                 SELECT ?, ?, ?, 'QUEUED', ?
                 WHERE (SELECT count(*) FROM frame_jobs WHERE state IN ('QUEUED', 'RUNNING')) < ?
@@ -119,8 +123,29 @@ class SqliteFrameJobStore implements FrameJobStore, CatalogDatabase, AutoCloseab
                     SET state = 'QUEUED', queued_at = excluded.queued_at, error = NULL
                     WHERE frame_jobs.state = 'FAILED'
                 """, UUID.randomUUID().toString(), replayId.toString(), atMs, System.currentTimeMillis(), pendingLimit);
-        return readJob("SELECT " + METADATA + " FROM frame_jobs WHERE replay_id = ? AND at_ms = ? AND state <> 'FAILED'",
-                replayId.toString(), atMs);
+            var job = readJob("SELECT " + METADATA + " FROM frame_jobs WHERE replay_id = ? AND at_ms = ? AND state <> 'FAILED'",
+                    replayId.toString(), atMs);
+            if (changed == 1) FrameDelivery.clear(c, job.orElseThrow().id());
+            return job;
+        });
+    }
+
+    private <T> T write(MysqlQueue.Work<T> work) {
+        try {
+            connection.setAutoCommit(false);
+            try {
+                T result = work.run(connection);
+                connection.commit();
+                return result;
+            } catch (SQLException | RuntimeException e) {
+                connection.rollback();
+                throw e;
+            } finally {
+                connection.setAutoCommit(true);
+            }
+        } catch (SQLException e) {
+            throw storageFailure(e);
+        }
     }
 
     @Override
@@ -130,25 +155,42 @@ class SqliteFrameJobStore implements FrameJobStore, CatalogDatabase, AutoCloseab
 
     @Override
     public synchronized Optional<Claim> claimNext() {
-        return readJob("""
-                UPDATE frame_jobs SET state = 'RUNNING'
-                WHERE id = (
-                    SELECT id FROM frame_jobs WHERE state = 'QUEUED' ORDER BY queued_at, rowid LIMIT 1
-                ) AND state = 'QUEUED'
-                RETURNING
-                """ + METADATA).map(job -> new Claim(job, null));
+        return write(c -> {
+            var next = readJob("""
+                    UPDATE frame_jobs SET state = 'RUNNING'
+                    WHERE id = (
+                        SELECT id FROM frame_jobs WHERE state = 'QUEUED' AND queued_at <= ?
+                        ORDER BY queued_at, rowid LIMIT 1
+                    ) AND state = 'QUEUED'
+                    RETURNING
+                    """ + METADATA, System.currentTimeMillis());
+            if (next.isEmpty()) return Optional.empty();
+            UUID receipt = FrameDelivery.receive(c, next.get().id(), false);
+            return receipt == null ? Optional.empty() : Optional.of(new Claim(next.get(), receipt));
+        });
     }
 
     @Override
     public synchronized boolean complete(Claim claim, byte[] png) {
-        return execute("UPDATE frame_jobs SET state = 'SUCCEEDED', png = ? WHERE id = ? AND state = 'RUNNING'",
-                png, claim.job().id().toString()) == 1;
+        return write(c -> {
+            boolean saved = MysqlQueue.update(c, "UPDATE frame_jobs SET state='SUCCEEDED',png=?" + OWNER,
+                    png, claim.job().id(), claim.token()) == 1;
+            if (saved) FrameDelivery.clear(c, claim.job().id());
+            return saved;
+        });
     }
 
     @Override
-    public synchronized void fail(Claim claim, String message) {
-        execute("UPDATE frame_jobs SET state = 'FAILED', error = ? WHERE id = ? AND state = 'RUNNING'",
-                message, claim.job().id().toString());
+    public synchronized void reject(Claim claim, String message, boolean transientError) {
+        write(c -> {
+            FrameDelivery.reject(c, claim, message, transientError, OWNER, false);
+            return null;
+        });
+    }
+
+    @Override
+    public synchronized FrameDelivery.Status status(int capacity) {
+        return catalog(false, c -> FrameDelivery.status(c, capacity));
     }
 
     @Override

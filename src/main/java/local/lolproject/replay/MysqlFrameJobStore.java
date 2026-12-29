@@ -49,6 +49,7 @@ final class MysqlFrameJobStore implements FrameJobStore, CatalogDatabase {
                 update(c, "INSERT INTO frame_jobs(id,replay_id,at_ms,state,queued_at) VALUES(?,?,?,'QUEUED',?)",
                         id, replayId, atMs, System.currentTimeMillis());
             } else {
+                FrameDelivery.clear(c, id);
                 update(c, "UPDATE frame_jobs SET state='QUEUED',error=NULL,queued_at=? WHERE id=?",
                         System.currentTimeMillis(), id);
             }
@@ -61,10 +62,12 @@ final class MysqlFrameJobStore implements FrameJobStore, CatalogDatabase {
         return transaction(pool, c -> {
             var next = job(c, "state='RUNNING' AND lease_until<=UTC_TIMESTAMP(6) "
                     + "ORDER BY lease_until LIMIT 1 FOR UPDATE SKIP LOCKED");
-            if (next.isEmpty()) next = job(c, "state='QUEUED' ORDER BY queued_at,id LIMIT 1 FOR UPDATE SKIP LOCKED");
+            if (next.isEmpty()) next = job(c, "state='QUEUED' AND queued_at<=? ORDER BY queued_at,id LIMIT 1 FOR UPDATE SKIP LOCKED",
+                    System.currentTimeMillis());
             if (next.isEmpty()) return Optional.empty();
             var row = next.get();
-            UUID token = UUID.randomUUID();
+            UUID token = FrameDelivery.receive(c, row.id(), true);
+            if (token == null) return Optional.empty();
             update(c, "UPDATE frame_jobs SET state='RUNNING',token=?,lease_until=UTC_TIMESTAMP(6)+INTERVAL 90 SECOND "
                     + "WHERE id=?", token, row.id());
             return Optional.of(new Claim(new FrameJob(row.id(), row.replayId(), row.atMs(),
@@ -74,16 +77,25 @@ final class MysqlFrameJobStore implements FrameJobStore, CatalogDatabase {
 
     @Override
     public boolean complete(Claim claim, byte[] png) {
-        return transaction(pool, c -> update(c,
-                "UPDATE frame_jobs SET state='SUCCEEDED',png=?,token=NULL,lease_until=NULL" + OWNER,
-                png, claim.job().id(), claim.token()) == 1);
+        return transaction(pool, c -> {
+            boolean saved = update(c, "UPDATE frame_jobs SET state='SUCCEEDED',png=?,token=NULL,lease_until=NULL" + OWNER,
+                    png, claim.job().id(), claim.token()) == 1;
+            if (saved) FrameDelivery.clear(c, claim.job().id());
+            return saved;
+        });
     }
 
     @Override
-    public void fail(Claim claim, String message) {
-        transaction(pool, c -> update(c,
-                "UPDATE frame_jobs SET state='FAILED',error=?,token=NULL,lease_until=NULL" + OWNER,
-                message, claim.job().id(), claim.token()));
+    public void reject(Claim claim, String message, boolean transientError) {
+        transaction(pool, c -> {
+            FrameDelivery.reject(c, claim, message, transientError, OWNER, true);
+            return null;
+        });
+    }
+
+    @Override
+    public FrameDelivery.Status status(int capacity) {
+        return transaction(pool, c -> FrameDelivery.status(c, capacity));
     }
 
     @Override

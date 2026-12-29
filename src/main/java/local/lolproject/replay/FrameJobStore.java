@@ -13,7 +13,11 @@ interface FrameJobStore {
 
     boolean complete(Claim claim, byte[] png);
 
-    void fail(Claim claim, String message);
+    default void fail(Claim claim, String message) { reject(claim, message, false); }
+
+    void reject(Claim claim, String message, boolean transientError);
+
+    FrameDelivery.Status status(int capacity);
 
     Optional<byte[]> result(UUID id);
 }

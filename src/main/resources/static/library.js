@@ -87,6 +87,53 @@ export function pages(prefix, size, render, active = () => false) {
     return { load, stop };
 }
 
+export function queueSummary({ queued, delayed, running, failed, capacity }) {
+    return [`在途 ${queued + running}/${capacity}`, `排队 ${queued}（含等待重试 ${delayed}）`,
+        `处理中 ${running}`, `失败 ${failed}`, failed > 20 && "仅列出最近排队的 20 项",
+        queued + running >= capacity && "队列已满，请稍后提交"].filter(Boolean).join(" · ");
+}
+
+function setupQueue(refreshHistory) {
+    const panel = byId("queue-panel");
+    const message = byId("queue-message");
+    const list = byId("queue-failed");
+    let timer, version = 0;
+    async function refresh() {
+        clearTimeout(timer);
+        const current = ++version;
+        if (!panel.open) return;
+        try {
+            const response = await fetch("/api/frame-jobs/queue");
+            if (!response.ok) throw new Error();
+            const data = await response.json();
+            if (current !== version) return;
+            message.textContent = queueSummary(data);
+            list.replaceChildren(...data.deadLetters.map(job => row(
+                `录像 ${job.replayId.slice(0, 8)} · ${formatPosition(job.atMs)}`,
+                [job.error, job.attempts && `已领取 ${job.attempts} 次`], [
+                    button("重试", async event => {
+                        const control = event.currentTarget;
+                        control.disabled = true;
+                        try {
+                            const result = await fetch(`/api/replays/${job.replayId}/frame-jobs?atMs=${job.atMs}`, { method: "POST" });
+                            if (!result.ok) throw new Error();
+                            refreshHistory();
+                            refresh();
+                        } catch {
+                            message.textContent = "重试失败，请检查录像是否存在或队列是否已满。";
+                            control.disabled = false;
+                        }
+                    }, data.queued + data.running >= data.capacity)
+                ])));
+            if (data.queued + data.running) timer = setTimeout(refresh, 2000);
+        } catch {
+            if (current === version) message.textContent = "队列读取失败，请点击刷新。";
+        }
+    }
+    panel.ontoggle = refresh;
+    return refresh;
+}
+
 export function setupLibrary(open) {
     const dialog = byId("task-dialog");
     const state = { QUEUED: "排队中", RUNNING: "处理中", FAILED: "失败", SUCCEEDED: "已完成" };
@@ -125,7 +172,11 @@ export function setupLibrary(open) {
     ]), item => item.running + item.queued > 0);
     byId("task-close").onclick = () => dialog.close();
     dialog.onclose = () => { tasks.stop(); history.load(); };
-    byId("history-refresh").onclick = () => history.load();
+    const refreshQueue = setupQueue(() => history.load());
+    byId("history-refresh").onclick = () => { refreshQueue(); history.load(); };
     history.load("/api/replays", 1);
-    return (first = false) => first ? history.load("/api/replays", 1) : history.load();
+    return (first = false) => {
+        refreshQueue();
+        return first ? history.load("/api/replays", 1) : history.load();
+    };
 }

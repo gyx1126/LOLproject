@@ -3,7 +3,8 @@ package local.lolproject.replay;
 import java.io.IOException;
 import java.util.UUID;
 import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import jakarta.annotation.PostConstruct;
@@ -23,7 +24,9 @@ class FrameJobs {
     private final FrameJobStore store;
     private final ReplayFiles replays;
     private final FfmpegFrameExtractor extractor;
-    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(
+    // Wakeups may be coalesced or lost. The database is the durable message queue.
+    private final ArrayBlockingQueue<Boolean> wakeups = new ArrayBlockingQueue<>(1);
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().name("frame-job-", 0).factory());
 
     FrameJobs(FrameJobStore store, ReplayFiles replays, FfmpegFrameExtractor extractor) {
@@ -34,14 +37,18 @@ class FrameJobs {
 
     @PostConstruct
     void start() {
-        worker.scheduleWithFixedDelay(this::poll, 0, 150, TimeUnit.MILLISECONDS);
+        worker.execute(this::consume);
     }
 
     FrameJob submit(UUID replayId, long atMs) {
         replays.require(replayId);
-        return store.submit(replayId, atMs, PENDING_LIMIT).orElseThrow(
+        FrameJob job = store.submit(replayId, atMs, PENDING_LIMIT).orElseThrow(
                 () -> new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "抽帧队列已满，请稍后重试。"));
+        if (job.state() == FrameJob.State.QUEUED) wakeups.offer(true);
+        return job;
     }
+
+    FrameDelivery.Status status() { return store.status(PENDING_LIMIT); }
 
     FrameJob get(UUID id) {
         return store.find(id).orElseThrow(
@@ -54,11 +61,22 @@ class FrameJobs {
                 () -> new ResponseStatusException(HttpStatus.CONFLICT, "任务还没有可用画面。"));
     }
 
-    private void poll() {
-        try {
-            store.claimNext().ifPresent(this::runJob);
-        } catch (RuntimeException failure) {
-            log.error("Unable to process a persisted frame job", failure);
+    private void consume() {
+        while (!worker.isShutdown() && !Thread.currentThread().isInterrupted()) {
+            try {
+                var next = store.claimNext();
+                if (next.isPresent()) {
+                    runJob(next.get());
+                    continue;
+                }
+            } catch (RuntimeException failure) {
+                log.error("Unable to process a persisted frame job", failure);
+            }
+            try {
+                wakeups.poll(150, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException stopping) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 
@@ -68,11 +86,12 @@ class FrameJobs {
         try {
             png = extractor.extractQueued(replays.require(job.replayId()), job.atMs());
         } catch (ResponseStatusException failure) {
-            fail(claim, failure.getReason() == null ? FAILED_MESSAGE : failure.getReason());
+            fail(claim, failure.getReason() == null ? FAILED_MESSAGE : failure.getReason(),
+                    failure.getStatusCode().is5xxServerError() || failure.getStatusCode().value() == 429);
             return;
         } catch (IOException | RuntimeException failure) {
             log.warn("Frame job {} failed at {} ms", job.id(), job.atMs(), failure);
-            fail(claim, FAILED_MESSAGE);
+            fail(claim, FAILED_MESSAGE, failure instanceof IOException);
             return;
         }
         if (!Thread.currentThread().isInterrupted()) {
@@ -80,9 +99,9 @@ class FrameJobs {
         }
     }
 
-    private void fail(FrameJobStore.Claim claim, String message) {
+    private void fail(FrameJobStore.Claim claim, String message, boolean transientError) {
         if (!Thread.currentThread().isInterrupted()) {
-            store.fail(claim, message);
+            store.reject(claim, message, transientError);
         }
     }
 

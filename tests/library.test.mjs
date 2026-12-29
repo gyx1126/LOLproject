@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { describe, taskSummary } from "../src/main/resources/static/library.js";
+import { describe, taskSummary, queueSummary } from "../src/main/resources/static/library.js";
+
+test("queue counts delayed messages only once and warns when capacity is reached", () => {
+    const summary = queueSummary({ queued: 7, delayed: 2, running: 2, capacity: 9, failed: 21 });
+    assert.match(summary, /在途 9\/9.*等待重试 2.*失败 21.*20 项.*队列已满/);
+});
 
 test("history reports all submitted tasks, including failures", () => {
     assert.equal(taskSummary({ queued: 1, running: 2, succeeded: 5, failed: 1 }),

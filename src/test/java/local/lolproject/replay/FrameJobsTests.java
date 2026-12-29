@@ -81,7 +81,7 @@ class FrameJobsTests {
         Path replay = Files.createFile(replays.path(replayId));
         FfmpegFrameExtractor extractor = mock(FfmpegFrameExtractor.class);
         when(extractor.extractQueued(replay, 800))
-                .thenThrow(new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "抽帧超时"))
+                .thenThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "无此画面"))
                 .thenReturn(PNG);
         try (var store = new SqliteFrameJobStore(directory.resolve("jobs.sqlite3").toString())) {
             FrameJobs jobs = new FrameJobs(store, replays, extractor);
@@ -90,16 +90,69 @@ class FrameJobsTests {
                 FrameJob first = jobs.submit(replayId, 800);
                 await().atMost(Duration.ofSeconds(5)).untilAsserted(
                         () -> assertThat(jobs.get(first.id()).state()).isEqualTo(FrameJob.State.FAILED));
-                assertThat(jobs.get(first.id()).error()).isEqualTo("抽帧超时");
+                assertThat(jobs.get(first.id()).error()).isEqualTo("无此画面");
+                assertThat(jobs.status().deadLetters().getFirst().attempts()).isEqualTo(1);
 
                 FrameJob retry = jobs.submit(replayId, 800);
                 assertThat(retry.id()).isEqualTo(first.id());
                 await().atMost(Duration.ofSeconds(5)).untilAsserted(
                         () -> assertThat(jobs.get(retry.id()).state()).isEqualTo(FrameJob.State.SUCCEEDED));
                 assertThat(jobs.get(retry.id()).error()).isNull();
+                assertThat(jobs.status().deadLetters()).isEmpty();
             } finally {
                 jobs.stop();
             }
+        }
+    }
+
+    @Test void delayedRetryDoesNotBlockOtherJobsAndIsBounded() throws Exception {
+        var id = UUID.randomUUID();
+        var files = new ReplayFiles(directory.toString());
+        var path = Files.createFile(files.path(id));
+        var decoder = mock(FfmpegFrameExtractor.class);
+        when(decoder.extractQueued(path, 1)).thenThrow(new java.io.IOException("busy"));
+        when(decoder.extractQueued(path, 2))
+                .thenThrow(new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "超时")).thenReturn(PNG);
+        try (var store = new SqliteFrameJobStore(directory.resolve("retry.sqlite3").toString())) {
+            var jobs = new FrameJobs(store, files, decoder);
+            var poison = jobs.submit(id, 1);
+            var recovered = jobs.submit(id, 2);
+            jobs.start();
+            try {
+                await().atMost(Duration.ofSeconds(8)).untilAsserted(() -> {
+                    assertThat(jobs.get(poison.id()).state()).isEqualTo(FrameJob.State.FAILED);
+                    assertThat(jobs.result(recovered.id())).containsExactly(PNG);
+                });
+                assertThat(jobs.status().deadLetters().getFirst().attempts()).isEqualTo(3);
+                verify(decoder, org.mockito.Mockito.times(3)).extractQueued(path, 1);
+                verify(decoder, org.mockito.Mockito.times(2)).extractQueued(path, 2);
+            } finally { jobs.stop(); }
+        }
+    }
+
+    @Test void restartRejectsOldReceiptsAndParksRepeatedCrashes() throws Exception {
+        String file = directory.resolve("crash.sqlite3").toString();
+        var video = UUID.randomUUID();
+        FrameJobStore.Claim stale;
+        try (var store = new SqliteFrameJobStore(file)) {
+            store.submit(video, 0, 1);
+            stale = store.claimNext().orElseThrow();
+        }
+        for (int i = 0; i < 2; i++) {
+            try (var store = new SqliteFrameJobStore(file)) {
+                assertThat(store.claimNext()).isPresent();
+                assertThat(store.complete(stale, PNG)).isFalse();
+                store.fail(stale, "stale");
+                assertThat(store.status(1).running()).isOne();
+            }
+        }
+        try (var store = new SqliteFrameJobStore(file)) {
+            assertThat(store.claimNext()).isEmpty();
+            assertThat(store.status(1).failed()).isOne();
+            assertThat(store.submit(video, 0, 1).orElseThrow().id()).isEqualTo(stale.job().id());
+            var current = store.claimNext().orElseThrow();
+            assertThat(store.complete(current, PNG)).isTrue();
+            assertThat(store.complete(current, PNG)).isFalse();
         }
     }
 }

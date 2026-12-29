@@ -50,6 +50,22 @@ class MysqlFrameJobIT {
             assertFalse(b.complete(replacement, new byte[]{4}));
             assertArrayEquals(new byte[]{3}, a.result(claim.job().id()).orElseThrow());
 
+            var poison = a.submit(replay, 99, 1).orElseThrow();
+            for (int attempt = 1; attempt <= 3; attempt++) {
+                var active = b.claimNext().orElseThrow();
+                assertEquals(poison.id(), active.job().id());
+                b.reject(active, "临时错误", true);
+                if (attempt < 3) {
+                    assertEquals(1, a.status(1).delayed());
+                    assertTrue(a.claimNext().isEmpty());
+                    assertTrue(a.submit(replay, 98, 1).isEmpty());
+                    transaction(pool, c -> update(c, "UPDATE frame_jobs SET queued_at=0 WHERE id=?", poison.id()));
+                }
+            }
+            assertTrue(a.status(1).deadLetters().stream().anyMatch(d -> d.jobId().equals(poison.id()) && d.attempts() == 3));
+            assertEquals(poison.id(), b.submit(replay, 99, 1).orElseThrow().id());
+            assertTrue(a.complete(a.claimNext().orElseThrow(), new byte[]{9}));
+
             var submitted = race(() -> a.submit(replay, 10, 1), () -> b.submit(replay, 10, 1));
             assertEquals(submitted.getFirst().orElseThrow().id(), submitted.getLast().orElseThrow().id());
             assertEquals(1, race(a::claimNext, b::claimNext).stream().filter(Optional::isPresent).count());
