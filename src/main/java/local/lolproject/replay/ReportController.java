@@ -12,9 +12,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 class ReportController {
-    private final ReportStore reports;
+    private final ReportReader reports;
 
-    ReportController(ReportStore reports) { this.reports = reports; }
+    ReportController(ReportReader reports) { this.reports = reports; }
 
     @GetMapping("/api/reports")
     ResponseEntity<ReportStore.Page> history(@RequestParam(defaultValue = "") String hero,

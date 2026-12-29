@@ -37,7 +37,7 @@ class ReportQueryIT {
         }
     }
 
-    private void seed(Connection c) throws SQLException {
+    static void seed(Connection c) throws SQLException {
         var random = new Random(42);
         String[] causes = {"疑似小兵攻击", "疑似防御塔攻击", "疑似英雄攻击或技能", "未知", "未知"};
         c.setAutoCommit(false);

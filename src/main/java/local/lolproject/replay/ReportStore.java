@@ -36,9 +36,13 @@ class ReportStore {
         var id = UUID.randomUUID();
         var review = snapshot.trade().review();
         String body = json.writeValueAsString(snapshot);
-        database.catalog(true, c -> update(c, INSERT, id, replayId, System.currentTimeMillis(),
-                snapshot.context().hero(), snapshot.context().opponent(), snapshot.damage().cause(),
-                review.before().atMs(), review.after().atMs(), body));
+        database.catalog(true, c -> {
+            update(c, INSERT, id, replayId, System.currentTimeMillis(),
+                    snapshot.context().hero(), snapshot.context().opponent(), snapshot.damage().cause(),
+                    review.before().atMs(), review.after().atMs(), body);
+            if (database instanceof MysqlFrameJobStore) invalidate(c);
+            return null;
+        });
         return id;
     }
 

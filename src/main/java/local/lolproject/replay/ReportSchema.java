@@ -26,7 +26,10 @@ final class ReportSchema {
                         opponent VARCHAR(64) NOT NULL, cause VARCHAR(64) NOT NULL,
                         start_ms BIGINT NOT NULL, end_ms BIGINT NOT NULL, snapshot TEXT NOT NULL
                     """ + suffix);
-            if (!mysql) {
+            if (mysql) {
+                s.execute("CREATE TABLE IF NOT EXISTS report_generation (id INT PRIMARY KEY, token CHAR(36) NOT NULL) ENGINE=InnoDB");
+                update(c, "INSERT IGNORE INTO report_generation VALUES (1,?)", java.util.UUID.randomUUID().toString());
+            } else {
                 for (var index : INDEXES) {
                     s.execute("CREATE INDEX IF NOT EXISTS " + index.replace("(", " ON replay_reports("));
                 }
@@ -34,11 +37,17 @@ final class ReportSchema {
         }
     }
 
+    static void invalidate(Connection c) throws SQLException {
+        if (update(c, "UPDATE report_generation SET token=? WHERE id=1", java.util.UUID.randomUUID().toString()) != 1)
+            throw new SQLException("报告版本更新失败");
+    }
+
     static void copy(Connection source, Connection target) throws SQLException {
         try (var s = source.createStatement(); var r = s.executeQuery(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='replay_reports'")) {
             if (!r.next()) return;
         }
+        boolean changed = false;
         try (var s = source.createStatement(); var r = s.executeQuery("SELECT " + COLUMNS + " FROM replay_reports")) {
             while (r.next()) {
                 String[] fields = new String[9];
@@ -47,6 +56,7 @@ final class ReportSchema {
                      var stored = check.executeQuery()) {
                     if (!stored.next()) {
                         update(target, INSERT, (Object[]) fields);
+                        changed = true;
                     } else {
                         for (int i = 0; i < fields.length; i++) {
                             if (!fields[i].equals(stored.getString(i + 1))) {
@@ -57,5 +67,6 @@ final class ReportSchema {
                 }
             }
         }
+        if (changed) invalidate(target);
     }
 }

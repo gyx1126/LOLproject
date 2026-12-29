@@ -15,6 +15,16 @@ final class MysqlFrameJobStore implements FrameJobStore, CatalogDatabase {
 
     MysqlFrameJobStore(DataSource pool) { this.pool = pool; }
 
+    String reportGeneration() {
+        try (var c = pool.getConnection(); var s = c.createStatement();
+             var rows = s.executeQuery("SELECT token FROM report_generation WHERE id=1")) {
+            if (!rows.next()) throw new IllegalStateException("缺少报告版本");
+            return rows.getString(1);
+        } catch (SQLException e) {
+            throw new IllegalStateException("报告版本读取失败", e);
+        }
+    }
+
     @Override
     public <T> T catalog(boolean write, Work<T> work) {
         return transaction(pool, c -> {

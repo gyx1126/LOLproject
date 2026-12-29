@@ -102,8 +102,12 @@ class MysqlFrameJobIT {
             assertThrows(IOException.class, () -> FrameJobMigration.copy(source, pool));
         }
         byte[] original = Files.readAllBytes(source);
+        String prior = target.reportGeneration();
         assertEquals(3, FrameJobMigration.copy(source, pool));
+        String imported = target.reportGeneration();
+        assertNotEquals(prior, imported);
         assertEquals(3, FrameJobMigration.copy(source, pool));
+        assertEquals(imported, target.reportGeneration());
         assertArrayEquals(original, Files.readAllBytes(source));
         var reports = new ReportStore(target, json);
         assertEquals(snapshot, reports.find(reportId).orElseThrow().snapshot());
