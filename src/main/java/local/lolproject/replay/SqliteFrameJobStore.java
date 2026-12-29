@@ -17,9 +17,11 @@ import java.util.UUID;
 
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
 @Repository
+@ConditionalOnProperty(name = "replay.store", havingValue = "sqlite", matchIfMissing = true)
 class SqliteFrameJobStore implements FrameJobStore, AutoCloseable {
     private static final String METADATA = "id, replay_id, at_ms, state, error";
     private final FileLock ownership;
@@ -54,7 +56,7 @@ class SqliteFrameJobStore implements FrameJobStore, AutoCloseable {
         }
     }
 
-    private static FileLock lock(Path path) throws IOException {
+    static FileLock lock(Path path) throws IOException {
         FileChannel channel = FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
         try {
             FileLock acquired = channel.tryLock();
@@ -116,26 +118,26 @@ class SqliteFrameJobStore implements FrameJobStore, AutoCloseable {
     }
 
     @Override
-    public synchronized Optional<FrameJob> claimNext() {
+    public synchronized Optional<Claim> claimNext() {
         return readJob("""
                 UPDATE frame_jobs SET state = 'RUNNING'
                 WHERE id = (
                     SELECT id FROM frame_jobs WHERE state = 'QUEUED' ORDER BY queued_at, rowid LIMIT 1
                 ) AND state = 'QUEUED'
                 RETURNING
-                """ + METADATA);
+                """ + METADATA).map(job -> new Claim(job, null));
     }
 
     @Override
-    public synchronized boolean complete(UUID id, byte[] png) {
+    public synchronized boolean complete(Claim claim, byte[] png) {
         return execute("UPDATE frame_jobs SET state = 'SUCCEEDED', png = ? WHERE id = ? AND state = 'RUNNING'",
-                png, id.toString()) == 1;
+                png, claim.job().id().toString()) == 1;
     }
 
     @Override
-    public synchronized void fail(UUID id, String message) {
+    public synchronized void fail(Claim claim, String message) {
         execute("UPDATE frame_jobs SET state = 'FAILED', error = ? WHERE id = ? AND state = 'RUNNING'",
-                message, id.toString());
+                message, claim.job().id().toString());
     }
 
     @Override

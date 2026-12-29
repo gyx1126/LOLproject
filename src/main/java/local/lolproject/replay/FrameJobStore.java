@@ -4,15 +4,16 @@ import java.util.Optional;
 import java.util.UUID;
 
 interface FrameJobStore {
+    record Claim(FrameJob job, UUID token) {}
     Optional<FrameJob> submit(UUID replayId, long atMs, int pendingLimit);
 
     Optional<FrameJob> find(UUID id);
 
-    Optional<FrameJob> claimNext();
+    Optional<Claim> claimNext();
 
-    boolean complete(UUID id, byte[] png);
+    boolean complete(Claim claim, byte[] png);
 
-    void fail(UUID id, String message);
+    void fail(Claim claim, String message);
 
     Optional<byte[]> result(UUID id);
 }

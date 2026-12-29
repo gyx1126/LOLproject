@@ -62,26 +62,27 @@ class FrameJobs {
         }
     }
 
-    private void runJob(FrameJob job) {
+    private void runJob(FrameJobStore.Claim claim) {
+        FrameJob job = claim.job();
         byte[] png;
         try {
             png = extractor.extractQueued(replays.require(job.replayId()), job.atMs());
         } catch (ResponseStatusException failure) {
-            fail(job, failure.getReason() == null ? FAILED_MESSAGE : failure.getReason());
+            fail(claim, failure.getReason() == null ? FAILED_MESSAGE : failure.getReason());
             return;
         } catch (IOException | RuntimeException failure) {
             log.warn("Frame job {} failed at {} ms", job.id(), job.atMs(), failure);
-            fail(job, FAILED_MESSAGE);
+            fail(claim, FAILED_MESSAGE);
             return;
         }
         if (!Thread.currentThread().isInterrupted()) {
-            store.complete(job.id(), png);
+            store.complete(claim, png);
         }
     }
 
-    private void fail(FrameJob job, String message) {
+    private void fail(FrameJobStore.Claim claim, String message) {
         if (!Thread.currentThread().isInterrupted()) {
-            store.fail(job.id(), message);
+            store.fail(claim, message);
         }
     }
 

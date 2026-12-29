@@ -1,0 +1,93 @@
+package local.lolproject.replay;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.Optional;
+import java.util.UUID;
+import javax.sql.DataSource;
+
+import static local.lolproject.replay.MysqlQueue.*;
+
+final class MysqlFrameJobStore implements FrameJobStore {
+    private static final String SELECT = "SELECT id,replay_id,at_ms,state,error FROM frame_jobs WHERE ";
+    private static final String OWNER = " WHERE id=? AND state='RUNNING' AND token=? AND lease_until>UTC_TIMESTAMP(6)";
+    private final DataSource pool;
+
+    MysqlFrameJobStore(DataSource pool) { this.pool = pool; }
+
+    @Override
+    public Optional<FrameJob> submit(UUID replayId, long atMs, int pendingLimit) {
+        return transaction(pool, c -> {
+            lockSubmissions(c);
+            var existing = job(c, "replay_id=? AND at_ms=? FOR UPDATE", replayId, atMs);
+            if (existing.isPresent() && existing.get().state() != FrameJob.State.FAILED) return existing;
+            try (var s = c.createStatement(); var count = s.executeQuery(
+                    "SELECT COUNT(*) FROM frame_jobs WHERE state IN ('QUEUED','RUNNING')")) {
+                count.next();
+                if (count.getLong(1) >= pendingLimit) return Optional.empty();
+            }
+            UUID id = existing.map(FrameJob::id).orElseGet(UUID::randomUUID);
+            if (existing.isEmpty()) {
+                update(c, "INSERT INTO frame_jobs(id,replay_id,at_ms,state,queued_at) VALUES(?,?,?,'QUEUED',?)",
+                        id, replayId, atMs, System.currentTimeMillis());
+            } else {
+                update(c, "UPDATE frame_jobs SET state='QUEUED',error=NULL,queued_at=? WHERE id=?",
+                        System.currentTimeMillis(), id);
+            }
+            return Optional.of(new FrameJob(id, replayId, atMs, FrameJob.State.QUEUED, null));
+        });
+    }
+
+    @Override
+    public Optional<Claim> claimNext() {
+        return transaction(pool, c -> {
+            var next = job(c, "state='RUNNING' AND lease_until<=UTC_TIMESTAMP(6) "
+                    + "ORDER BY lease_until LIMIT 1 FOR UPDATE SKIP LOCKED");
+            if (next.isEmpty()) next = job(c, "state='QUEUED' ORDER BY queued_at,id LIMIT 1 FOR UPDATE SKIP LOCKED");
+            if (next.isEmpty()) return Optional.empty();
+            var row = next.get();
+            UUID token = UUID.randomUUID();
+            update(c, "UPDATE frame_jobs SET state='RUNNING',token=?,lease_until=UTC_TIMESTAMP(6)+INTERVAL 90 SECOND "
+                    + "WHERE id=?", token, row.id());
+            return Optional.of(new Claim(new FrameJob(row.id(), row.replayId(), row.atMs(),
+                    FrameJob.State.RUNNING, null), token));
+        });
+    }
+
+    @Override
+    public boolean complete(Claim claim, byte[] png) {
+        return transaction(pool, c -> update(c,
+                "UPDATE frame_jobs SET state='SUCCEEDED',png=?,token=NULL,lease_until=NULL" + OWNER,
+                png, claim.job().id(), claim.token()) == 1);
+    }
+
+    @Override
+    public void fail(Claim claim, String message) {
+        transaction(pool, c -> update(c,
+                "UPDATE frame_jobs SET state='FAILED',error=?,token=NULL,lease_until=NULL" + OWNER,
+                message, claim.job().id(), claim.token()));
+    }
+
+    @Override
+    public Optional<FrameJob> find(UUID id) {
+        return transaction(pool, c -> job(c, "id=?", id));
+    }
+
+    @Override
+    public Optional<byte[]> result(UUID id) {
+        return transaction(pool, c -> {
+            try (var s = bind(c, "SELECT png FROM frame_jobs WHERE id=? AND state='SUCCEEDED'", id);
+                 var rows = s.executeQuery()) {
+                return rows.next() ? Optional.of(rows.getBytes(1)) : Optional.empty();
+            }
+        });
+    }
+
+    private static Optional<FrameJob> job(Connection c, String where, Object... args) throws SQLException {
+        try (var s = bind(c, SELECT + where, args); var rows = s.executeQuery()) {
+            if (!rows.next()) return Optional.empty();
+            return Optional.of(new FrameJob(UUID.fromString(rows.getString(1)), UUID.fromString(rows.getString(2)),
+                    rows.getLong(3), FrameJob.State.valueOf(rows.getString(4)), rows.getString(5)));
+        }
+    }
+}

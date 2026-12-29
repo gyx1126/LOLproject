@@ -75,7 +75,8 @@ class FrameJobRecoveryTests {
                 await().atMost(Duration.ofSeconds(5)).untilAsserted(
                         () -> assertThat(resumed.get(jobId).state()).isEqualTo(FrameJob.State.SUCCEEDED));
                 assertThat(resumed.result(jobId)).containsExactly(expected);
-                assertThat(reopened.complete(jobId, new byte[] {99})).isFalse();
+                var stale = new FrameJobStore.Claim(reopened.find(jobId).orElseThrow(), null);
+                assertThat(reopened.complete(stale, new byte[] {99})).isFalse();
                 assertThat(resumed.submit(replayId, 149000).id()).isEqualTo(jobId);
                 verify(resumedExtractor).extractQueued(replay, 149000);
             } finally {
