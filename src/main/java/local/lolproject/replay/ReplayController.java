@@ -1,5 +1,9 @@
 package local.lolproject.replay;
 
+import local.lolproject.replay.video.VideoFrames;
+
+import local.lolproject.replay.video.VideoUpload;
+
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
@@ -30,11 +34,11 @@ import org.springframework.web.server.ResponseStatusException;
 class ReplayController {
 
     private final ReplayFiles replays;
-    private final FfmpegFrameExtractor frames;
-    private final ReplayLibrary library;
+    private final VideoFrames frames;
+    private final VideoUpload library;
     private final ReplayCatalog catalog;
 
-    ReplayController(ReplayFiles replays, FfmpegFrameExtractor frames, ReplayLibrary library, ReplayCatalog catalog) {
+    ReplayController(ReplayFiles replays, VideoFrames frames, VideoUpload library, ReplayCatalog catalog) {
         this.replays = replays;
         this.frames = frames;
         this.library = library;
@@ -69,7 +73,7 @@ class ReplayController {
                     ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "请选择一个非空的 MP4 录像。"));
         }
 
-        var saved = library.store(video, filename);
+        var saved = library.store(video::getInputStream, filename);
         URI videoUrl = URI.create("/api/replays/" + saved.id() + "/video");
         return ResponseEntity.status(saved.duplicate() ? HttpStatus.OK : HttpStatus.CREATED).location(videoUrl)
                 .body(new ImportedReplay(saved.id(), videoUrl, saved.duplicate()));
@@ -91,11 +95,10 @@ class ReplayController {
         if (atMs < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "录像时间不能小于零。");
         }
-        Path path = replays.require(id);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .contentType(MediaType.IMAGE_PNG)
-                .body(frames.extract(path, atMs));
+                .body(frames.preview(id, atMs));
     }
 
     @ExceptionHandler(ResponseStatusException.class)

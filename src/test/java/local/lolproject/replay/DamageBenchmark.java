@@ -1,5 +1,8 @@
 package local.lolproject.replay;
 
+import local.lolproject.replay.video.VideoFrames;
+
+import local.lolproject.replay.vision.ReplayVision;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -72,7 +75,7 @@ class DamageBenchmark {
         when(files.require(replay)).thenReturn(file);
         when(jobs.result(before)).thenReturn(extractor.extract(file, start));
         when(jobs.result(after)).thenReturn(extractor.extract(file, end));
-        var observations = new FrameObservations(jobs);
+        var observations = new FrameObservations(jobs, new ReplayVision()::inspect);
         var review = TradeReview.compare(new TradeReview.Evidence(start, observations.inspect(before)),
                 new TradeReview.Evidence(end, observations.inspect(after)));
         if (sample.label() == Label.NONE && (review.before().observation().fill() == null
@@ -80,7 +83,7 @@ class DamageBenchmark {
             throw new IllegalStateException("未受击对照缺少可读血条 " + sample.video() + " " + start);
         }
         clearInvocations(model);
-        var result = new DamageAnalysis(files, jobs, extractor, model).analyze(replay, before, after, review);
+        var result = new DamageAnalysis(new VideoFrames(files, extractor), jobs, new ReplayVision(), model).analyze(replay, before, after, review);
         windows.add(new Window(sample.video(), start, review, result));
         if (review.hasDrop() &&
                 ((result.times().size() != 5 && result.times().size() != 9) || result.detail().contains("补帧未完成")

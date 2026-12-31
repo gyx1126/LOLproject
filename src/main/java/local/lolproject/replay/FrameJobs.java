@@ -1,6 +1,7 @@
 package local.lolproject.replay;
 
-import java.io.IOException;
+import local.lolproject.replay.video.VideoFrames;
+
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
@@ -16,23 +17,22 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-class FrameJobs {
+class FrameJobs implements VideoFrames.Results {
     private static final Logger log = LoggerFactory.getLogger(FrameJobs.class);
     private static final int PENDING_LIMIT = 9;
-    private static final String FAILED_MESSAGE = "抽帧失败，请重试。";
+    private final FrameWorker handler;
 
     private final FrameJobStore store;
-    private final ReplayFiles replays;
-    private final FfmpegFrameExtractor extractor;
+    private final VideoFrames frames;
     // Wakeups may be coalesced or lost. The database is the durable message queue.
     private final ArrayBlockingQueue<Boolean> wakeups = new ArrayBlockingQueue<>(1);
     private final ExecutorService worker = Executors.newSingleThreadExecutor(
             Thread.ofPlatform().name("frame-job-", 0).factory());
 
-    FrameJobs(FrameJobStore store, ReplayFiles replays, FfmpegFrameExtractor extractor) {
+    FrameJobs(FrameJobStore store, VideoFrames frames) {
         this.store = store;
-        this.replays = replays;
-        this.extractor = extractor;
+        this.frames = frames;
+        this.handler = new FrameWorker(store, frames);
     }
 
     @PostConstruct
@@ -41,7 +41,7 @@ class FrameJobs {
     }
 
     FrameJob submit(UUID replayId, long atMs) {
-        replays.require(replayId);
+        frames.require(replayId);
         FrameJob job = store.submit(replayId, atMs, PENDING_LIMIT).orElseThrow(
                 () -> new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "抽帧队列已满，请稍后重试。"));
         if (job.state() == FrameJob.State.QUEUED) wakeups.offer(true);
@@ -55,7 +55,7 @@ class FrameJobs {
                 () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "抽帧任务不存在，请重新提交。"));
     }
 
-    byte[] result(UUID id) {
+    public byte[] result(UUID id) {
         get(id);
         return store.result(id).orElseThrow(
                 () -> new ResponseStatusException(HttpStatus.CONFLICT, "任务还没有可用画面。"));
@@ -66,7 +66,7 @@ class FrameJobs {
             try {
                 var next = store.claimNext();
                 if (next.isPresent()) {
-                    runJob(next.get());
+                    handler.process(next.get());
                     continue;
                 }
             } catch (RuntimeException failure) {
@@ -77,31 +77,6 @@ class FrameJobs {
             } catch (InterruptedException stopping) {
                 Thread.currentThread().interrupt();
             }
-        }
-    }
-
-    private void runJob(FrameJobStore.Claim claim) {
-        FrameJob job = claim.job();
-        byte[] png;
-        try {
-            png = extractor.extractQueued(replays.require(job.replayId()), job.atMs());
-        } catch (ResponseStatusException failure) {
-            fail(claim, failure.getReason() == null ? FAILED_MESSAGE : failure.getReason(),
-                    failure.getStatusCode().is5xxServerError() || failure.getStatusCode().value() == 429);
-            return;
-        } catch (IOException | RuntimeException failure) {
-            log.warn("Frame job {} failed at {} ms", job.id(), job.atMs(), failure);
-            fail(claim, FAILED_MESSAGE, failure instanceof IOException);
-            return;
-        }
-        if (!Thread.currentThread().isInterrupted()) {
-            store.complete(claim, png);
-        }
-    }
-
-    private void fail(FrameJobStore.Claim claim, String message, boolean transientError) {
-        if (!Thread.currentThread().isInterrupted()) {
-            store.reject(claim, message, transientError);
         }
     }
 

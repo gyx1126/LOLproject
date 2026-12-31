@@ -1,5 +1,7 @@
 package local.lolproject.replay;
 
+import local.lolproject.replay.video.VideoFrames;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -43,7 +45,7 @@ class FrameJobsTests {
         });
 
         try (var store = new SqliteFrameJobStore(directory.resolve("jobs.sqlite3").toString())) {
-            FrameJobs jobs = new FrameJobs(store, replays, extractor);
+            FrameJobs jobs = new FrameJobs(store, new VideoFrames(replays, extractor));
             jobs.start();
             try {
                 FrameJob first = jobs.submit(replayId, 0);
@@ -84,7 +86,7 @@ class FrameJobsTests {
                 .thenThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "无此画面"))
                 .thenReturn(PNG);
         try (var store = new SqliteFrameJobStore(directory.resolve("jobs.sqlite3").toString())) {
-            FrameJobs jobs = new FrameJobs(store, replays, extractor);
+            FrameJobs jobs = new FrameJobs(store, new VideoFrames(replays, extractor));
             jobs.start();
             try {
                 FrameJob first = jobs.submit(replayId, 800);
@@ -114,7 +116,7 @@ class FrameJobsTests {
         when(decoder.extractQueued(path, 2))
                 .thenThrow(new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "超时")).thenReturn(PNG);
         try (var store = new SqliteFrameJobStore(directory.resolve("retry.sqlite3").toString())) {
-            var jobs = new FrameJobs(store, files, decoder);
+            var jobs = new FrameJobs(store, new VideoFrames(files, decoder));
             var poison = jobs.submit(id, 1);
             var recovered = jobs.submit(id, 2);
             jobs.start();

@@ -1,5 +1,7 @@
 package local.lolproject.replay;
 
+import local.lolproject.replay.video.VideoFrames;
+
 import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -27,12 +29,12 @@ class FrameThroughputIT {
                 var counter = new AtomicInteger();
                 counts.add(counter);
                 var decoder = new FfmpegFrameExtractor("") {
-                    @Override byte[] extractQueued(java.nio.file.Path path, long at) throws java.io.IOException {
+                    @Override public byte[] extractQueued(java.nio.file.Path path, long at) throws java.io.IOException {
                         counter.incrementAndGet();
                         return super.extractQueued(path, at);
                     }
                 };
-                workers.add(new FrameJobs(i == 0 ? store : new MysqlFrameJobStore(second), files, decoder));
+                workers.add(new FrameJobs(i == 0 ? store : new MysqlFrameJobStore(second), new VideoFrames(files, decoder)));
             }
             var digest = MessageDigest.getInstance("SHA-256");
             long elapsed = 0;

@@ -1,9 +1,11 @@
 package local.lolproject.replay;
 
-import java.io.ByteArrayInputStream;
+import local.lolproject.replay.video.FrameAnalyzer;
+
+import local.lolproject.replay.video.VideoFrames;
+
 import java.io.IOException;
 import java.util.UUID;
-import javax.imageio.ImageIO;
 
 import local.lolproject.replay.vision.ReplayVision;
 import org.springframework.http.HttpStatus;
@@ -12,18 +14,20 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Component
 class FrameObservations {
-    private final FrameJobs jobs;
-    private final ReplayVision vision = new ReplayVision();
+    private final VideoFrames.Results jobs;
+    private final FrameAnalyzer<ReplayVision.Observation> vision;
 
-    FrameObservations(FrameJobs jobs) {
+    FrameObservations(VideoFrames.Results jobs, FrameAnalyzer<ReplayVision.Observation> vision) {
+        this.vision = vision;
         this.jobs = jobs;
     }
 
     ReplayVision.Observation inspect(UUID id) throws IOException {
-        var image = ImageIO.read(new ByteArrayInputStream(jobs.result(id)));
-        if (image == null) {
+        var bytes = jobs.result(id);
+        try {
+            return vision.inspect(VideoFrames.decode(bytes));
+        } catch (IOException invalid) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "无法读取抽取的画面。");
         }
-        return vision.inspect(image);
     }
 }

@@ -1,5 +1,7 @@
 package local.lolproject.replay;
 
+import local.lolproject.replay.video.VideoFrames;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -68,7 +70,7 @@ class FrameJobRecoveryTests {
         when(resumedExtractor.extractQueued(replay, 149000)).thenReturn(expected);
         try (var reopened = new SqliteFrameJobStore(database.toString())) {
             assertThat(reopened.find(jobId).orElseThrow().state()).isEqualTo(FrameJob.State.QUEUED);
-            FrameJobs resumed = new FrameJobs(reopened, replays, resumedExtractor);
+            FrameJobs resumed = new FrameJobs(reopened, new VideoFrames(replays, resumedExtractor));
             resumed.start();
             try {
                 assertThat(resumed.submit(replayId, 149000).id()).isEqualTo(jobId);
@@ -112,7 +114,7 @@ class FrameJobRecoveryTests {
                 ReplayFiles replays = new ReplayFiles(directory.toString());
                 FfmpegFrameExtractor stalledExtractor = new FfmpegFrameExtractor("") {
                     @Override
-                    byte[] extractQueued(Path replay, long atMs) throws IOException {
+                    public byte[] extractQueued(Path replay, long atMs) throws IOException {
                         Files.writeString(directory.resolve("processing.txt"), task.id().toString());
                         try {
                             new CountDownLatch(1).await();
@@ -123,7 +125,7 @@ class FrameJobRecoveryTests {
                         }
                     }
                 };
-                FrameJobs worker = new FrameJobs(store, replays, stalledExtractor);
+                FrameJobs worker = new FrameJobs(store, new VideoFrames(replays, stalledExtractor));
                 worker.start();
                 try {
                     new CountDownLatch(1).await();

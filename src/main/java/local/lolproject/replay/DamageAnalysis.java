@@ -1,8 +1,9 @@
 package local.lolproject.replay;
 
+import local.lolproject.replay.video.VideoFrames;
+
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -35,16 +36,15 @@ class DamageAnalysis {
         }
     }
     private final Semaphore slot = new Semaphore(1);
-    private final ReplayFiles files;
-    private final FrameJobs jobs;
-    private final FfmpegFrameExtractor extractor;
+    private final VideoFrames media;
+    private final VideoFrames.Results jobs;
     private final LocalDamageModel model;
-    private final ReplayVision vision = new ReplayVision();
+    private final ReplayVision vision;
 
-    DamageAnalysis(ReplayFiles files, FrameJobs jobs, FfmpegFrameExtractor extractor, LocalDamageModel model) {
-        this.files = files;
+    DamageAnalysis(VideoFrames media, VideoFrames.Results jobs, ReplayVision vision, LocalDamageModel model) {
+        this.media = media;
         this.jobs = jobs;
-        this.extractor = extractor;
+        this.vision = vision;
         this.model = model;
     }
 
@@ -63,7 +63,7 @@ class DamageAnalysis {
         var scenes = new ArrayList<TowerScene>();
         boolean inferring = false;
         try {
-            var path = files.require(replayId);
+            media.require(replayId);
             var initial = review.before().observation().fill();
             boolean cropped = initial != null && initial.width() == 80;
             var practice = new ArrayList<PracticeScene>();
@@ -71,10 +71,8 @@ class DamageAnalysis {
             int intervals = player || (cropped && span <= 1600) ? 8 : 4;
             for (int i = 0; i <= intervals; i++) {
                 long time = start + span * i / intervals;
-                byte[] png = i == 0 ? jobs.result(before) : i == intervals ? jobs.result(after)
-                        : extractor.extract(path, time);
-                var image = ImageIO.read(new ByteArrayInputStream(png));
-                if (image == null) throw new IOException("Unreadable frame");
+                var image = i == 0 ? VideoFrames.decode(jobs.result(before))
+                        : i == intervals ? VideoFrames.decode(jobs.result(after)) : media.image(replayId, time);
                 if (cropped) {
                     var bar = OverheadBar.find(image);
                     evidence.add(new TradeReview.Evidence(time, vision.croppedObservation(bar)));
@@ -96,8 +94,7 @@ class DamageAnalysis {
             if (player) {
                 if (MinionSequence.repeated(sequence)) {
                     return MinionRefinement.analyze(practice, sequence, time -> {
-                        var extra = ImageIO.read(new ByteArrayInputStream(extractor.extract(path, time)));
-                        if (extra == null) throw new IOException("Unreadable minion frame");
+                        var extra = media.image(replayId, time);
                         return new MinionRefinement.Sample(vision.inspect(extra), PlayerField.inspect(extra));
                     });
                 }
@@ -106,8 +103,7 @@ class DamageAnalysis {
                         evidence.get(6), evidence.get(8)));
             }
             var hit = TowerTrack.find(scenes, sequence, time -> {
-                var extra = ImageIO.read(new ByteArrayInputStream(extractor.extract(path, time)));
-                if (extra == null) throw new IOException("Unreadable extra frame");
+                var extra = media.image(replayId, time);
                 return TowerScene.inspect(extra, vision.inspect(extra).fill());
             });
             if (hit.isPresent()) {

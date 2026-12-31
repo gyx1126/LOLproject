@@ -1,5 +1,7 @@
 package local.lolproject.replay;
 
+import local.lolproject.replay.video.VideoFrames;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
@@ -10,7 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 @Component
-class ReplayFiles {
+class ReplayFiles implements VideoFrames.Source {
     private final Path directory;
 
     ReplayFiles(@Value("${replay.directory}") String directory) {
@@ -23,7 +25,7 @@ class ReplayFiles {
 
     Path directory() { return directory; }
 
-    Path require(UUID id) {
+    public Path require(UUID id) {
         Path path = path(id);
         if (!Files.isRegularFile(path)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到这段录像。");

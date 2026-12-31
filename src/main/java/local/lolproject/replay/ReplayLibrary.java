@@ -13,11 +13,10 @@ import java.util.HexFormat;
 import java.util.UUID;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.web.multipart.MultipartFile;
+import local.lolproject.replay.video.VideoUpload;
 
 @Service
-class ReplayLibrary {
-    record Imported(UUID id, boolean duplicate) {}
+class ReplayLibrary implements VideoUpload {
     private final ReplayFiles files;
     private final ReplayCatalog catalog;
     private final VideoMetadata metadata;
@@ -53,12 +52,12 @@ class ReplayLibrary {
         }
     }
 
-    Imported store(MultipartFile upload, String name) throws IOException {
+    public Imported store(Content upload, String name) throws IOException {
         var id = UUID.randomUUID();
         var staged = Files.createTempFile(files.directory(), "upload-", ".part");
         try {
             var hash = sha256();
-            try (var in = new DigestInputStream(upload.getInputStream(), hash);
+            try (var in = new DigestInputStream(upload.open(), hash);
                  var out = Files.newOutputStream(staged)) {
                 in.transferTo(out);
             }

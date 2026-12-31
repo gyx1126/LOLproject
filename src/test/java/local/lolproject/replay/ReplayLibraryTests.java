@@ -6,7 +6,8 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.mock.web.MockMultipartFile;
+import java.io.ByteArrayInputStream;
+import local.lolproject.replay.video.VideoUpload;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -40,7 +41,7 @@ class ReplayLibraryTests {
             var catalog = new ReplayCatalog(store, files);
             var library = library(files, catalog);
             library.backfill();
-            var copy = library.store(new MockMultipartFile("video", new byte[]{9}), "same.mp4");
+            var copy = library.store(() -> new ByteArrayInputStream(new byte[]{9}), "same.mp4");
             assertTrue(copy.duplicate());
             var page = catalog.page(1, 5);
             assertEquals(2, page.total());
@@ -59,13 +60,13 @@ class ReplayLibraryTests {
              var executor = Executors.newFixedThreadPool(2)) {
             var catalog = new ReplayCatalog(store, files);
             var library = library(files, catalog);
-            var upload = new MockMultipartFile("video", new byte[]{3});
+            VideoUpload.Content upload = () -> new ByteArrayInputStream(new byte[]{3});
             var a = executor.submit(() -> library.store(upload, "a.mp4"));
             var b = executor.submit(() -> library.store(upload, "b.mp4"));
             assertEquals(a.get().id(), b.get().id());
             assertNotEquals(a.get().duplicate(), b.get().duplicate());
             assertEquals(1, catalog.page(1, 1).total());
-            var other = library.store(new MockMultipartFile("video", new byte[]{4}), "a.mp4");
+            var other = library.store(() -> new ByteArrayInputStream(new byte[]{4}), "a.mp4");
             assertFalse(other.duplicate());
             assertNotEquals(catalog.page(1, 1).items(), catalog.page(2, 1).items());
             assertTrue(catalog.page(3, 1).items().isEmpty());
