@@ -54,4 +54,45 @@ class MinionSequenceTest {
         assertTrue(MinionSequence.repeated(early));
         assertNull(MinionSequence.classify(scenes, early).contactMs());
     }
+
+    @Test void partialTrackRequiresFreshThreeFrameConfirmation() throws Exception {
+        scenes.set(2, scene(0, false));
+        assertNull(MinionSequence.classify(scenes, gradual).contactMs());
+        var times = new ArrayList<Long>();
+        var result = MinionRefinement.analyze(scenes, gradual, time -> {
+            times.add(time);
+            int index = (int) (time / 200);
+            return new MinionRefinement.Sample(gradual.frames().get(index).observation(),
+                    scene(260 - 50 * index, false));
+        });
+        assertEquals(List.of(450L, 650L, 850L), times);
+        assertEquals(times, result.times().subList(2, 5));
+        assertEquals(1200L, result.contactMs());
+        assertNull(MinionRefinement.analyze(scenes, gradual, time ->
+                new MinionRefinement.Sample(gradual.frames().get((int)(time / 200)).observation(),
+                        scene(0, true))).contactMs());
+    }
+
+    @Test void noSupplementForKnownHitsOrCompetingSources() throws Exception {
+        MinionRefinement.Reader forbidden = time -> fail("无需补帧");
+        assertEquals(1200L, MinionRefinement.analyze(scenes, gradual, forbidden).contactMs());
+        scenes.set(2, scene(0, true));
+        assertNull(MinionRefinement.analyze(scenes, gradual, forbidden).contactMs());
+    }
+
+    @Test void laterDropCanTriggerResamplingButCannotProveTheHit() throws Exception {
+        scenes.set(2, scene(0, false));
+        var late = evidence(260,259,258,257,256,255,254,252,251);
+        var missed = MinionRefinement.analyze(scenes, late, time -> {
+            int i = (int)(time / 200);
+            return new MinionRefinement.Sample(late.frames().get(i).observation(), scene(260-50*i, false));
+        });
+        assertNull(missed.contactMs());
+        assertEquals(1250L, missed.times().get(6));
+        var confirmed = MinionRefinement.analyze(scenes, late, time -> {
+            int i = (int)(time / 200);
+            return new MinionRefinement.Sample(gradual.frames().get(i).observation(), scene(260-50*i, false));
+        });
+        assertEquals(1250L, confirmed.contactMs());
+    }
 }

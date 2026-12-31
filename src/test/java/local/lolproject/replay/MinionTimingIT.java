@@ -54,7 +54,19 @@ class MinionTimingIT {
                 }
                 var sequence = new DamageEvidence(evidence);
                 var review = TradeReview.compare(evidence.getFirst(), evidence.getLast());
-                var result = MinionSequence.classify(scenes, sequence);
+                var original = MinionSequence.classify(scenes, sequence);
+                var added = new ArrayList<Long>();
+                long begin = System.nanoTime();
+                var result = MinionRefinement.analyze(scenes, sequence, time -> {
+                    added.add(time);
+                    var image = ImageIO.read(new ByteArrayInputStream(extractor.extract(path, time)));
+                    return new MinionRefinement.Sample(vision.inspect(image), PlayerField.inspect(image));
+                });
+                System.out.printf("REFINE %s %d %+d old=%s new=%s extra=%s ms=%d%n", video, sample.startMs(),
+                        offset, original.contactMs(), result.contactMs(), added, (System.nanoTime()-begin)/1000000);
+                assertTrue(added.size() <= 4);
+                if (original.contactMs() != null) assertEquals(original, result);
+                if (video.equals("P7") && sample.startMs() == 8400) assertNotNull(result.contactMs());
                 boolean detected = review.hasDrop() && "疑似小兵攻击".equals(result.cause());
                 System.out.printf("TIMING %s %d %+d drop=%b repeated=%b missing=%d minion=%b contact=%s%n",
                         video, sample.startMs(), offset, review.hasDrop(), MinionSequence.repeated(sequence),

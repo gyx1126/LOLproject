@@ -94,7 +94,13 @@ class DamageAnalysis {
             var sequence = new DamageEvidence(evidence);
             if (cropped) return PracticeDamage.classify(practice, sequence);
             if (player) {
-                if (MinionSequence.repeated(sequence)) return MinionSequence.classify(practice, sequence);
+                if (MinionSequence.repeated(sequence)) {
+                    return MinionRefinement.analyze(practice, sequence, time -> {
+                        var extra = ImageIO.read(new ByteArrayInputStream(extractor.extract(path, time)));
+                        if (extra == null) throw new IOException("Unreadable minion frame");
+                        return new MinionRefinement.Sample(vision.inspect(extra), PlayerField.inspect(extra));
+                    });
+                }
                 // The model expects five images. Keep hit indices aligned with their original times.
                 sequence = new DamageEvidence(List.of(evidence.get(0), evidence.get(2), evidence.get(4),
                         evidence.get(6), evidence.get(8)));
