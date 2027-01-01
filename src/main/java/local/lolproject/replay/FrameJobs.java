@@ -21,6 +21,7 @@ class FrameJobs implements VideoFrames.Results {
     private static final Logger log = LoggerFactory.getLogger(FrameJobs.class);
     private static final int PENDING_LIMIT = 9;
     private final FrameWorker handler;
+    private final RabbitFrames rabbit;
 
     private final FrameJobStore store;
     private final VideoFrames frames;
@@ -30,14 +31,23 @@ class FrameJobs implements VideoFrames.Results {
             Thread.ofPlatform().name("frame-job-", 0).factory());
 
     FrameJobs(FrameJobStore store, VideoFrames frames) {
+        this(store, frames, new RabbitSettings(false, 5672, "lol.frames", 1, 1));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    FrameJobs(FrameJobStore store, VideoFrames frames, RabbitSettings settings) {
         this.store = store;
         this.frames = frames;
         this.handler = new FrameWorker(store, frames);
+        if (settings.enabled() && (!(store instanceof MysqlFrameJobStore mysql) || mysql.outbox == null))
+            throw new IllegalArgumentException("RabbitMQ 需要启用 MySQL 任务库");
+        rabbit = settings.enabled() ? new RabbitFrames((MysqlFrameJobStore) store, handler, settings) : null;
     }
 
     @PostConstruct
     void start() {
-        worker.execute(this::consume);
+        if (rabbit == null) worker.execute(this::consume);
+        else worker.execute(rabbit::run);
     }
 
     FrameJob submit(UUID replayId, long atMs) {

@@ -13,7 +13,14 @@ final class MysqlFrameJobStore implements FrameJobStore, CatalogDatabase {
     private static final String OWNER = " WHERE id=? AND state='RUNNING' AND token=? AND lease_until>UTC_TIMESTAMP(6)";
     private final DataSource pool;
 
-    MysqlFrameJobStore(DataSource pool) { this.pool = pool; }
+    final FrameOutbox outbox;
+
+    MysqlFrameJobStore(DataSource pool) { this(pool, false); }
+
+    MysqlFrameJobStore(DataSource pool, boolean rabbit) {
+        this.pool = pool;
+        this.outbox = rabbit ? new FrameOutbox(pool) : null;
+    }
 
     String reportGeneration() {
         try (var c = pool.getConnection(); var s = c.createStatement();
@@ -53,6 +60,7 @@ final class MysqlFrameJobStore implements FrameJobStore, CatalogDatabase {
                 update(c, "UPDATE frame_jobs SET state='QUEUED',error=NULL,queued_at=? WHERE id=?",
                         System.currentTimeMillis(), id);
             }
+            if (outbox != null) FrameOutbox.enqueue(c, id, false, System.currentTimeMillis());
             return Optional.of(new FrameJob(id, replayId, atMs, FrameJob.State.QUEUED, null));
         });
     }
@@ -65,14 +73,31 @@ final class MysqlFrameJobStore implements FrameJobStore, CatalogDatabase {
             if (next.isEmpty()) next = job(c, "state='QUEUED' AND queued_at<=? ORDER BY queued_at,id LIMIT 1 FOR UPDATE SKIP LOCKED",
                     System.currentTimeMillis());
             if (next.isEmpty()) return Optional.empty();
-            var row = next.get();
-            UUID token = FrameDelivery.receive(c, row.id(), true);
-            if (token == null) return Optional.empty();
-            update(c, "UPDATE frame_jobs SET state='RUNNING',token=?,lease_until=UTC_TIMESTAMP(6)+INTERVAL 90 SECOND "
-                    + "WHERE id=?", token, row.id());
-            return Optional.of(new Claim(new FrameJob(row.id(), row.replayId(), row.atMs(),
-                    FrameJob.State.RUNNING, null), token));
+            update(c, "DELETE FROM frame_outbox WHERE active_job=?", next.get().id());
+            return take(c, next.get());
         });
+    }
+
+    Optional<Claim> claim(UUID id, UUID event) {
+        return transaction(pool, c -> {
+            var row = job(c, "id=? AND ((state='QUEUED' AND queued_at<=?) OR "
+                    + "(state='RUNNING' AND lease_until<=UTC_TIMESTAMP(6))) FOR UPDATE", id, System.currentTimeMillis());
+            if (row.isEmpty() || update(c, "DELETE FROM frame_outbox WHERE active_job=? AND event_id=?", id, event) != 1)
+                return Optional.empty();
+            return take(c, row.get());
+        });
+    }
+
+    private Optional<Claim> take(Connection c, FrameJob row) throws SQLException {
+        UUID token = FrameDelivery.receive(c, row.id(), true);
+        if (token == null) {
+            if (outbox != null) FrameOutbox.enqueue(c, row.id(), true, System.currentTimeMillis());
+            return Optional.empty();
+        }
+        update(c, "UPDATE frame_jobs SET state='RUNNING',token=?,lease_until=UTC_TIMESTAMP(6)+INTERVAL 90 SECOND "
+                + "WHERE id=?", token, row.id());
+        return Optional.of(new Claim(new FrameJob(row.id(), row.replayId(), row.atMs(),
+                FrameJob.State.RUNNING, null), token));
     }
 
     @Override
@@ -88,7 +113,14 @@ final class MysqlFrameJobStore implements FrameJobStore, CatalogDatabase {
     @Override
     public void reject(Claim claim, String message, boolean transientError) {
         transaction(pool, c -> {
-            FrameDelivery.reject(c, claim, message, transientError, OWNER, true);
+            if (FrameDelivery.reject(c, claim, message, transientError, OWNER, true) && outbox != null) {
+                var id = claim.job().id();
+                try (var s = bind(c, "SELECT state,queued_at FROM frame_jobs WHERE id=?", id); var r = s.executeQuery()) {
+                    r.next();
+                    boolean dead = r.getString(1).equals("FAILED");
+                    FrameOutbox.enqueue(c, id, dead, dead ? System.currentTimeMillis() : r.getLong(2));
+                }
+            }
             return null;
         });
     }

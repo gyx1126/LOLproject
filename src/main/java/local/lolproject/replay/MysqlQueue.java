@@ -36,9 +36,9 @@ class MysqlQueue {
     }
 
     @Bean
-    MysqlFrameJobStore mysqlJobs(HikariDataSource pool) throws SQLException {
+    MysqlFrameJobStore mysqlJobs(HikariDataSource pool, RabbitSettings settings) throws SQLException {
         initialize(pool);
-        return new MysqlFrameJobStore(pool);
+        return new MysqlFrameJobStore(pool, settings.enabled());
     }
 
     static void initialize(DataSource pool) throws SQLException {
@@ -66,6 +66,7 @@ class MysqlQueue {
                     """);
             ReplayCatalog.create(c, true);
             FrameDelivery.create(c, true);
+            FrameOutbox.create(c);
             ReportSchema.create(c, true);
         }
     }

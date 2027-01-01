@@ -47,16 +47,16 @@ final class FrameDelivery {
         return receipt;
     }
 
-    static void reject(Connection c, FrameJobStore.Claim claim, String error, boolean transientError,
+    static boolean reject(Connection c, FrameJobStore.Claim claim, String error, boolean transientError,
                        String owner, boolean mysql) throws SQLException {
         UUID id = claim.job().id();
         int attempt = attempts(c, id);
         String release = mysql ? ",token=NULL,lease_until=NULL" : "";
         if (transientError && attempt < LIMIT) {
             long due = System.currentTimeMillis() + (attempt == 1 ? 500 : 2000);
-            update(c, "UPDATE frame_jobs SET state='QUEUED',queued_at=?" + release + owner, due, id, claim.token());
+            return update(c, "UPDATE frame_jobs SET state='QUEUED',queued_at=?" + release + owner, due, id, claim.token()) == 1;
         } else {
-            update(c, "UPDATE frame_jobs SET state='FAILED',error=?" + release + owner, error, id, claim.token());
+            return update(c, "UPDATE frame_jobs SET state='FAILED',error=?" + release + owner, error, id, claim.token()) == 1;
         }
     }
 

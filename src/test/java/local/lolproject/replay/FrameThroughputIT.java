@@ -22,19 +22,22 @@ class FrameThroughputIT {
                 assertEquals(0, r.getLong(2));
             }
             MysqlQueue.initialize(pool);
-            var store = new MysqlFrameJobStore(pool);
+            boolean broker = Boolean.getBoolean("rabbit");
+            var settings = new RabbitSettings(broker, Integer.getInteger("rabbitPort", 5672),
+                    "bench." + UUID.randomUUID(), n, Integer.getInteger("prefetch", 1));
+            var store = new MysqlFrameJobStore(pool, broker);
             var workers = new ArrayList<FrameJobs>();
             var counts = new ArrayList<AtomicInteger>();
-            for (int i = 0; i < n; i++) {
+            for (int i = 0; i < (broker ? 1 : n); i++) {
                 var counter = new AtomicInteger();
                 counts.add(counter);
-                var decoder = new FfmpegFrameExtractor("") {
+                var decoder = new FfmpegFrameExtractor("", settings) {
                     @Override public byte[] extractQueued(java.nio.file.Path path, long at) throws java.io.IOException {
                         counter.incrementAndGet();
                         return super.extractQueued(path, at);
                     }
                 };
-                workers.add(new FrameJobs(i == 0 ? store : new MysqlFrameJobStore(second), new VideoFrames(files, decoder)));
+                workers.add(new FrameJobs(i == 0 ? store : new MysqlFrameJobStore(second), new VideoFrames(files, decoder), settings));
             }
             var digest = MessageDigest.getInstance("SHA-256");
             long elapsed = 0;

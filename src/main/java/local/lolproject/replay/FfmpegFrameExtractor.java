@@ -20,9 +20,15 @@ class FfmpegFrameExtractor implements VideoFrames.Decoder {
     private static final Path PORTABLE_FFMPEG = Path.of(".local-tools", "ffmpeg", "ffmpeg.exe");
 
     private final FfmpegProcess process;
-    private final Semaphore slot = new Semaphore(1, true);
+    private final Semaphore slot;
 
-    FfmpegFrameExtractor(@Value("${replay.ffmpeg:}") String configuredExecutable) {
+    FfmpegFrameExtractor(String configuredExecutable) {
+        this(configuredExecutable, new RabbitSettings(false, 5672, "lol.frames", 1, 1));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    FfmpegFrameExtractor(@Value("${replay.ffmpeg:}") String configuredExecutable, RabbitSettings settings) {
+        slot = new Semaphore(settings.enabled() ? settings.consumers() : 1, true);
         process = new FfmpegProcess(resolveExecutable(configuredExecutable));
     }
 
