@@ -22,6 +22,12 @@ public final class ReplayVision {
         return observe(pixels, health.detect(pixels));
     }
 
+    public Observation playerStrip(BufferedImage image) {
+        var fill = image.getWidth() == 470 && image.getHeight() == 28 ? health.detectStrip(image) : null;
+        if (fill != null && fill.max() - fill.min() > 12) fill = null;
+        return new Observation(health.band(fill), Wave.UNKNOWN, Camera.UNKNOWN, fill);
+    }
+
     public Observation croppedObservation(OverheadBar bar) {
         var fill = bar == null ? null : bar.fill();
         return new Observation(health.band(fill), Wave.UNKNOWN, Camera.UNKNOWN, fill);

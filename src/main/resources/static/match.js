@@ -3,7 +3,10 @@ import { formatPosition } from "./replay-display.js";
 export function summary(state, progress, message) {
     if (!progress) return message;
     const { sampled, total, unreadable, candidates, segments } = progress;
-    const text = `采样 ${sampled}/${total}，血量未知 ${unreadable} 帧，下降候选 ${candidates} 段，已细查 ${segments.length} 段。`;
+    if (state === "RUNNING" && !total) return "正在读取血条关键帧…";
+    const plan = progress.planned ? `计划细查 ${progress.planned} 段，` : "";
+    const mode = progress.adaptive ? `血条初筛 ${sampled}/${total}，加密采样 ${progress.extraSamples} 帧` : `采样 ${sampled}/${total}`;
+    const text = `${mode}，血量未知 ${unreadable} 帧，下降候选 ${candidates} 段，${plan}已细查 ${segments.length} 段。`;
     if (state === "RUNNING") return text + (sampled < total ? " 正在扫描…" : " 正在核对证据…");
     if (state !== "DONE") return message + " " + text;
     const remaining = candidates - segments.length;

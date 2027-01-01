@@ -68,10 +68,10 @@ class MatchScannerTests {
         });
         var result = scanner.scan(id, 12900, context, "", p -> {});
         assertEquals(4, result.candidates());
-        assertEquals(3, result.segments().size());
+        assertEquals(4, result.segments().size());
         assertEquals(800, result.segments().getFirst().jumpMs());
         assertEquals(report, result.segments().getFirst().reportId());
-        verify(workflow, times(3)).window(any(), anyLong(), anyLong(), any(), any());
+        verify(workflow, times(4)).window(any(), anyLong(), anyLong(), any(), any());
     }
 
     @Test void duplicateStartReusesWorkAndCancellationStopsDispatch(@TempDir Path temp) throws Exception {

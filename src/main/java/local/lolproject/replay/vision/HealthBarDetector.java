@@ -39,6 +39,10 @@ final class HealthBarDetector {
     }
 
     HealthFill detectPlayer(BufferedImage image) {
+        return detectStrip(image.getSubimage(1124, 1744, 470, 28));
+    }
+
+    HealthFill detectStrip(BufferedImage image) {
         int lastGreen = 0;
         int firstEmpty = 470;
         int filled = 0;
@@ -46,13 +50,13 @@ final class HealthBarDetector {
         int separator = 0;
         int mana = 0;
         // Vote by column so white digits and regeneration text can obscure part of the bar.
-        for (int x = 1124; x < 1594; x++) {
-            if (isDark(image.getRGB(x, 1762))) separator++;
-            int resource = image.getRGB(x, 1770);
+        for (int x = 0; x < 470; x++) {
+            if (isDark(image.getRGB(x, 18))) separator++;
+            int resource = image.getRGB(x, 26);
             if (blue(resource) > 110 && blue(resource) - green(resource) > 25) mana++;
             int greens = 0;
             int dark = 0;
-            for (int y = 1745; y <= 1759; y++) {
+            for (int y = 1; y <= 15; y++) {
                 int pixel = image.getRGB(x, y);
                 if (green(pixel) > 80 && green(pixel) - Math.max(red(pixel), blue(pixel)) > 45) greens++;
                 if (isDark(pixel) || isDamageTrail(pixel)) dark++;
@@ -60,10 +64,10 @@ final class HealthBarDetector {
             if (greens >= 7) {
                 if (empty > 8) return null;
                 filled++;
-                lastGreen = x - 1124 + 1;
+                lastGreen = x + 1;
                 firstEmpty = 470;
             } else if (dark >= 7) {
-                if (firstEmpty == 470) firstEmpty = x - 1124;
+                if (firstEmpty == 470) firstEmpty = x;
                 empty++;
             }
         }

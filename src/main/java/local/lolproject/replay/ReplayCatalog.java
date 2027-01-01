@@ -87,6 +87,13 @@ class ReplayCatalog {
         });
     }
 
+    boolean playerHud(UUID id) {
+        return db.catalog(false, c -> {
+            Video video = find(c, id);
+            return video != null && video.width == 2880 && video.height == 1800;
+        });
+    }
+
     boolean known(UUID id) { return db.catalog(false, c -> find(c, id) != null); }
 
     void registerLegacy(Video video) {

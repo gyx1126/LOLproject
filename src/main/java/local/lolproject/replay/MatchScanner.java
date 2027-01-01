@@ -10,7 +10,12 @@ import static local.lolproject.replay.vision.ReplayVision.Health.UNKNOWN;
 @Component
 class MatchScanner {
     record Segment(long startMs, long endMs, long jumpMs, String cause, String detail, UUID reportId) {}
-    record Progress(int sampled, int total, int unreadable, int candidates, List<Segment> segments) {}
+    record Progress(int sampled, int total, int unreadable, int candidates, List<Segment> segments,
+                    int rawDrops, int planned, int extraSamples, boolean adaptive) {
+        Progress(int sampled, int total, int unreadable, int candidates, List<Segment> segments) {
+            this(sampled, total, unreadable, candidates, segments, candidates, 0, 0, false);
+        }
+    }
     record Window(Evidence before, Evidence after) {
         double loss() {
             var a = before.observation().fill();
@@ -24,7 +29,15 @@ class MatchScanner {
     private final ReviewTools tools;
     private final ReviewWorkflow workflow;
 
+    private final HudSampler hud;
+
     MatchScanner(ReviewTools tools, ReviewWorkflow workflow) {
+        this(tools, workflow, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    MatchScanner(ReviewTools tools, ReviewWorkflow workflow, HudSampler hud) {
+        this.hud = hud;
         this.tools = tools;
         this.workflow = workflow;
     }
@@ -51,7 +64,7 @@ class MatchScanner {
         return observation.fill() != null || observation.health() != UNKNOWN;
     }
 
-    private static boolean drop(Evidence left, Evidence right) {
+    static boolean drop(Evidence left, Evidence right) {
         if (left == null || !readable(left) || !readable(right) || right.atMs() - left.atMs() < 400) return false;
         var a = left.observation().fill();
         var b = right.observation().fill();
@@ -61,26 +74,46 @@ class MatchScanner {
 
     Progress scan(UUID id, long duration, TradeAgent.Context context, String focus, Consumer<Progress> update)
             throws IOException, InterruptedException {
-        var times = times(duration);
+        var coarse = hud == null ? List.<Evidence>of() : hud.coarse(id, duration,
+                () -> update.accept(new Progress(0, 0, 0, 0, List.of())));
+        boolean adaptive = !coarse.isEmpty();
+        var times = adaptive ? coarse.stream().map(Evidence::atMs).toList() : times(duration);
         var windows = new ArrayList<Window>();
         var segments = new ArrayList<Segment>();
         Evidence previous = null;
         int sampled = 0, unknown = 0;
         for (long time : times) {
-            var current = sample(id, time);
+            var current = adaptive ? coarse.get(sampled) : sample(id, time);
             if (!readable(current)) unknown++;
             if (drop(previous, current)) windows.add(new Window(previous, current));
             previous = current;
             update.accept(new Progress(++sampled, times.size(), unknown, windows.size(), List.of()));
         }
-        windows.sort(Comparator.comparingDouble(Window::loss).reversed());
-        for (Window window : windows.stream().limit(3).toList()) {
+        var events = MatchEvents.merge(windows);
+        var selected = MatchEvents.select(events, duration);
+        int extra = 0;
+        var status = new Progress(sampled, times.size(), unknown, events.size(), List.of(),
+                windows.size(), selected.size(), extra, adaptive);
+        update.accept(status);
+        for (var window : selected) {
             if (Thread.interrupted()) throw new InterruptedException();
-            segments.add(inspect(id, window, context, focus));
+            Optional<Window> target = Optional.of(window);
+            if (adaptive && window.after().atMs() - window.before().atMs() > 1600) {
+                var snapshot = status;
+                var dense = hud.dense(id, window.before().atMs(), window.after().atMs(), () -> update.accept(snapshot));
+                extra += dense.size();
+                target = MatchEvents.locate(window, dense);
+            }
+            update.accept(status);
+            segments.add(target.isPresent() ? inspect(id, target.get(), context, focus)
+                    : new Segment(window.before().atMs(), window.after().atMs(), window.before().atMs(),
+                            "未知", "加密采样未能确认连续下降。", null));
             segments.sort(Comparator.comparingLong(Segment::startMs));
-            update.accept(new Progress(sampled, times.size(), unknown, windows.size(), List.copyOf(segments)));
+            status = new Progress(sampled, times.size(), unknown, events.size(), List.copyOf(segments),
+                    windows.size(), selected.size(), extra, adaptive);
+            update.accept(status);
         }
-        return new Progress(sampled, times.size(), unknown, windows.size(), List.copyOf(segments));
+        return status;
     }
 
     private Segment inspect(UUID id, Window window, TradeAgent.Context context, String focus)

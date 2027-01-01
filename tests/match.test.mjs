@@ -38,3 +38,9 @@ test("switching replay discards old results and jump links target the new record
     row.links[1].onclick();
     assert.equal(report, "new");
 });
+
+test("adaptive progress shows the budget and separates extra frames", () => {
+    assert.match(summary("RUNNING", {total:0}), /关键帧/);
+    assert.match(summary("RUNNING", {sampled:405, total:405, unreadable:74, adaptive:true,
+        extraSamples:24, planned:10, candidates:41, segments:[{}]}), /加密采样 24 帧.*计划细查 10 段.*已细查 1 段/);
+});
