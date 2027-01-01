@@ -130,12 +130,14 @@
                     </label>
                 </div>
             </details>
+            <label>复盘关注点（可选，仅用于知识排序） <input id="knowledge-focus" maxlength="64" placeholder="例如：流血叠层、护盾"></label>
             <div class="row">
                 <button type="button" id="auto-review" disabled>从当前时间自动复盘</button>
                 <span>向后检查最多 4.8 秒，分析首段血条下降。完成分析后自动保存报告。</span>
             </div>
             <p id="auto-status" role="status"></p>
             <div id="auto-evidence" class="row"></div>
+            <div id="auto-knowledge"></div>
             <details id="auto-trace" hidden>
                 <summary>查看分析步骤与本局历史</summary>
                 <p id="auto-steps"></p>

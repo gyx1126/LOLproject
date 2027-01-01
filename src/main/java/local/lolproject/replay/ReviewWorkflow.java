@@ -13,15 +13,17 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 class ReviewWorkflow {
     record Result(List<TradeReview.Evidence> samples, DamageAnalysis.Result damage,
-                  List<ReportStore.Summary> history, UUID reportId, List<String> steps) {}
+                  List<ReportStore.Summary> history, UUID reportId, List<String> steps, GameKnowledge.Advice advice) {}
 
     private final ReviewTools tools;
     private final TradeAgent agent;
     private final ReplayCatalog catalog;
     private final ReportStore reports;
+    private final GameKnowledge knowledge;
     private final Semaphore slot = new Semaphore(1);
 
-    ReviewWorkflow(ReviewTools tools, TradeAgent agent, ReplayCatalog catalog, ReportStore reports) {
+    ReviewWorkflow(ReviewTools tools, TradeAgent agent, ReplayCatalog catalog, ReportStore reports, GameKnowledge knowledge) {
+        this.knowledge = knowledge;
         this.tools = tools;
         this.agent = agent;
         this.catalog = catalog;
@@ -29,19 +31,23 @@ class ReviewWorkflow {
     }
 
     Result run(UUID replay, long start, TradeAgent.Context context) throws IOException, InterruptedException {
+        return run(replay, start, context, "");
+    }
+
+    Result run(UUID replay, long start, TradeAgent.Context context, String focus) throws IOException, InterruptedException {
         long duration = catalog.durationMs(replay);
         if (duration <= 0 || start < 0 || start >= duration)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请在有效录像范围内选择起点。");
         if (!slot.tryAcquire())
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "已有自动复盘正在运行，请稍后再试。");
         try {
-            return scan(replay, start, duration - 1, context);
+            return scan(replay, start, duration - 1, context, focus);
         } finally {
             slot.release();
         }
     }
 
-    private Result scan(UUID replay, long start, long end, TradeAgent.Context context)
+    private Result scan(UUID replay, long start, long end, TradeAgent.Context context, String focus)
             throws IOException, InterruptedException {
         var steps = new ArrayList<String>();
         var samples = new ArrayList<TradeReview.Evidence>();
@@ -61,12 +67,17 @@ class ReviewWorkflow {
                     var result = tools.analyzeDamage(replay, previous, id);
                     steps.add("发现血条下降，补帧核对伤害");
                     UUID saved = null;
+                    var advice = GameKnowledge.unknown();
                     if (result.origin() != DamageAnalysis.Origin.UNAVAILABLE) {
+                        var trade = agent.analyze(review, context);
+                        advice = knowledge.advise(context, result, trade.example(), focus);
+                        steps.add(advice.mode().equals("SKIPPED") ? "证据不足，跳过知识检索"
+                                : "检索本机知识，选取 " + advice.cards().size() + " 条参考");
                         saved = reports.save(replay, new ReportStore.Snapshot(previous, id, context,
-                                agent.analyze(review, context), result));
+                                trade, result, advice));
                         steps.add("保存复盘报告");
                     }
-                    return new Result(samples, result, history, saved, steps);
+                    return new Result(samples, result, history, saved, steps, advice);
                 }
             }
             if (end - at < 400) break;
@@ -76,6 +87,6 @@ class ReviewWorkflow {
         steps.add("未确认血条下降，跳过伤害分析");
         var unknown = new DamageAnalysis.Result("未知", "当前片段没有足够的掉血证据，请核对血条或调整起点。",
                 List.of(), List.of(), List.of(), null);
-        return new Result(samples, unknown, history, null, steps);
+        return new Result(samples, unknown, history, null, steps, GameKnowledge.unknown());
     }
 }

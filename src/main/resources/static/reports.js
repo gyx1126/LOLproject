@@ -1,4 +1,5 @@
 import { element, button, row, pages } from "./library.js";
+import { renderKnowledge } from './knowledge.js';
 import { formatHealth, formatPosition } from "./replay-display.js";
 
 export function reportQuery({ hero, opponent, cause, start, end }) {
@@ -73,7 +74,8 @@ export function setupReports(open) {
                 });
                 detail.append(element("h3", "血量证据"), samples);
             }
-            if (trade.example) detail.append(element("h3", "高手对照"),
+            renderKnowledge(detail, snapshot.advice);
+            if (!snapshot.advice && trade.example) detail.append(element("h3", "高手对照"),
                 element("p", trade.example.timestamp + " · " + trade.example.action));
         } catch {
             if (!current.signal.aborted) detail.textContent = "读取报告失败，请关闭后重试。";

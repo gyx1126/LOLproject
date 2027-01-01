@@ -1,0 +1,93 @@
+[
+  {
+    "category": "技能",
+    "hero": "德莱厄斯",
+    "fact": "普攻和伤害技能会叠加流血，大招伤害受流血层数影响。",
+    "check": "回看撤退前的流血层数，区分持续掉血和新命中。",
+    "source": "Riot · 德莱厄斯技能页",
+    "url": "https://www.leagueoflegends.com/en-us/champions/darius/"
+  },
+  {
+    "category": "强势期",
+    "hero": "德莱厄斯",
+    "fact": "流血叠满后德莱厄斯会获得攻击力加成。",
+    "check": "如果流血接近满层，先检查拉开距离的机会，再决定是否继续长换血。",
+    "source": "Riot · 德莱厄斯技能页",
+    "url": "https://www.leagueoflegends.com/en-us/champions/darius/"
+  },
+  {
+    "category": "技能",
+    "hero": "沃利贝尔",
+    "fact": "攻击和施放技能会积累攻速，叠起后普攻可波及附近敌人。",
+    "check": "对照换血前后的小兵血量，检查被动是否影响了控线。",
+    "source": "Riot · 沃利贝尔技能页",
+    "url": "https://www.leagueoflegends.com/en-us/champions/volibear/"
+  },
+  {
+    "category": "强势期",
+    "hero": "沃利贝尔",
+    "fact": "被动攻速叠起后，沃利贝尔更容易连续普攻。",
+    "check": "比较接触对手前后的被动层数，再评估是否适合延长换血。",
+    "source": "Riot · 沃利贝尔技能页",
+    "url": "https://www.leagueoflegends.com/en-us/champions/volibear/"
+  },
+  {
+    "category": "技能",
+    "hero": "盖伦",
+    "fact": "一段时间未受相关伤害或敌方技能影响后，被动可以回复生命。",
+    "check": "回看拉开后回复是否启动，检查下一次接触是否过早。",
+    "source": "Riot · 盖伦技能页",
+    "url": "https://www.leagueoflegends.com/en-us/champions/garen/"
+  },
+  {
+    "category": "强势期",
+    "hero": "盖伦",
+    "fact": "勇气主动开启后有短暂护盾和韧性，随后仍有减伤。",
+    "check": "核对对方爆发和勇气开启的先后，避免把整个换血期都当成护盾期。",
+    "source": "Riot · 盖伦技能页",
+    "url": "https://www.leagueoflegends.com/en-us/champions/garen/"
+  },
+  {
+    "category": "技能",
+    "hero": "雷克顿",
+    "fact": "雷克顿普攻积攒怒气，怒气可以强化技能。",
+    "check": "先看接触前的怒气，再判断下一次出手有没有强化条件。",
+    "source": "Riot · 雷克顿技能页",
+    "url": "https://www.leagueoflegends.com/en-us/champions/renekton/"
+  },
+  {
+    "category": "强势期",
+    "hero": "雷克顿",
+    "fact": "怒气足够时，强化 W 可以破盾并延长眩晕。",
+    "check": "若对手有护盾，回看护盾出现和强化 W 的先后。",
+    "source": "Riot · 雷克顿技能页",
+    "url": "https://www.leagueoflegends.com/en-us/champions/renekton/"
+  },
+  {
+    "category": "兵线",
+    "hero": "",
+    "condition": "小兵",
+    "fact": "敌方小兵可能在英雄交战时转火，仇恨标记有助于核对攻击目标。",
+    "check": "回看小兵攻击标记和弹道。若已被集火，尝试缩短换血，先拉开距离。",
+    "source": "League of Legends Wiki · Minion",
+    "url": "https://wiki.leagueoflegends.com/en-us/Minion"
+  },
+  {
+    "category": "兵线",
+    "hero": "",
+    "condition": "己方塔前",
+    "fact": "己方塔前控线需要留意敌方剩余小兵，过快清兵会改变交汇位置。",
+    "check": "若想冻线，先比较双方剩余小兵，再决定是否只补尾刀。",
+    "source": "Mobalytics · Wave Management",
+    "url": "https://mobalytics.gg/lol/guides/wave-management"
+  },
+  {
+    "category": "兵线",
+    "hero": "",
+    "condition": "敌方塔前",
+    "fact": "推线进敌方塔前后，下一波兵的位置会影响回城时机。",
+    "check": "若准备回城，先确认兵线是否真正进塔，再观察下一波小兵。",
+    "source": "Mobalytics · Wave Management",
+    "url": "https://mobalytics.gg/lol/guides/wave-management"
+  }
+]

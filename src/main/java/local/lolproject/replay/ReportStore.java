@@ -16,7 +16,12 @@ import static local.lolproject.replay.ReportSchema.*;
 @Repository
 class ReportStore {
     record Snapshot(UUID beforeJobId, UUID afterJobId, TradeAgent.Context context,
-                    TradeAgent.Report trade, DamageAnalysis.Result damage) {}
+                    TradeAgent.Report trade, DamageAnalysis.Result damage, GameKnowledge.Advice advice) {
+        Snapshot(UUID before, UUID after, TradeAgent.Context context, TradeAgent.Report trade,
+                 DamageAnalysis.Result damage) {
+            this(before, after, context, trade, damage, null);
+        }
+    }
     record Summary(UUID id, UUID replayId, long createdAt, String hero, String opponent,
                    String cause, long startMs, long endMs) {}
     record Detail(Summary summary, Snapshot snapshot) {}

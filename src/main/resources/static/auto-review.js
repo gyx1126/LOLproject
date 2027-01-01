@@ -1,3 +1,4 @@
+import { renderKnowledge } from './knowledge.js';
 import { formatHealth, formatPosition } from "./replay-display.js";
 
 export function setupAutoReview(video) {
@@ -10,6 +11,7 @@ export function setupAutoReview(video) {
     let active;
 
     function clear() {
+        document.querySelector("#auto-knowledge").replaceChildren();
         trace.hidden = true;
         history.replaceChildren();
         evidence.replaceChildren();
@@ -37,6 +39,8 @@ export function setupAutoReview(video) {
         const params = new URLSearchParams({ startMs });
         for (const field of document.querySelectorAll("#case-context [name]"))
             params.set(field.name, field.value);
+        const focus = document.querySelector("#knowledge-focus").value?.trim();
+        if (focus) params.set("focus", focus);
         const request = new AbortController();
         active = request;
         button.disabled = true;
@@ -58,6 +62,7 @@ export function setupAutoReview(video) {
             document.querySelector("#auto-steps").textContent = result.steps.join(" → ");
             history.textContent = result.history.length ? "本局历史（仅供对照）" : "本局暂无历史报告。";
             for (const item of result.history) jump(history, item.startMs, item.cause);
+            renderKnowledge(document.querySelector("#auto-knowledge"), result.advice);
             trace.hidden = false;
             if (reportId) document.dispatchEvent(new Event("report-saved"));
         } catch {

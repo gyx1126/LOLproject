@@ -224,3 +224,7 @@ progress {
 #report-items, #report-pages:not(:empty) { margin-top: 14px; }
 #report-detail { overflow-wrap: anywhere; }
 #report-detail p { line-height: 1.6; }
+.knowledge { margin: 16px 0; overflow-wrap: anywhere; }
+.knowledge article { margin: 12px 0; padding: 4px 14px; border-left: 3px solid #78ba92; }
+.knowledge p { margin: 6px 0; line-height: 1.6; }
+.knowledge a, .knowledge small { color: #a9dabc; font-size: 14px; }

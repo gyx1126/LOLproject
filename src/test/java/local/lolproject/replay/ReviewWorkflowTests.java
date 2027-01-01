@@ -17,10 +17,11 @@ class ReviewWorkflowTests {
     private final DamageAnalysis damage = mock(DamageAnalysis.class);
     private final ReviewTools tools = new ReviewTools(jobs, observations, damage, reports);
     private final TradeAgent agent = mock(TradeAgent.class);
-    private final ReviewWorkflow workflow = new ReviewWorkflow(tools, agent, catalog, reports);
+    private final ReviewWorkflow workflow = new ReviewWorkflow(tools, agent, catalog, reports, new GameKnowledge(mock(KnowledgeIndex.class)));
     private final TradeAgent.Context context = new TradeAgent.Context("", "", "", "");
 
     ReviewWorkflowTests() {
+        when(agent.analyze(any(), any())).thenAnswer(call -> new TradeAgent.Report(call.getArgument(0), "", "", null));
         when(catalog.durationMs(video)).thenReturn(8000L);
     }
 
@@ -59,6 +60,7 @@ class ReviewWorkflowTests {
         var response = workflow.run(video, 0, context);
         assertEquals(4, response.samples().size());
         assertEquals(1, response.history().size());
+        assertTrue(response.advice().cards().isEmpty());
         assertEquals("未知", response.damage().cause());
         assertNull(response.reportId());
         verifyNoInteractions(damage);

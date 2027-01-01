@@ -19,13 +19,14 @@ class ReviewWorkflowController {
     @PostMapping("/api/replays/{replayId}/auto-review")
     ReviewWorkflow.Result run(@PathVariable UUID replayId, @RequestParam long startMs,
             @RequestParam(defaultValue = "") String patch, @RequestParam(defaultValue = "") String hero,
-            @RequestParam(defaultValue = "") String opponent, @RequestParam(defaultValue = "") String lane)
+            @RequestParam(defaultValue = "") String opponent, @RequestParam(defaultValue = "") String lane,
+            @RequestParam(defaultValue = "") String focus)
             throws IOException {
-        if (List.of(patch, hero, opponent, lane).stream().anyMatch(s -> s.length() > 64))
+        if (List.of(patch, hero, opponent, lane, focus).stream().anyMatch(s -> s.length() > 64))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "复盘条件最多 64 个字符。");
         try {
             return workflow.run(replayId, startMs,
-                    new TradeAgent.Context(patch.strip(), hero.strip(), opponent.strip(), lane.strip()));
+                    new TradeAgent.Context(patch.strip(), hero.strip(), opponent.strip(), lane.strip()), focus.strip());
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "自动复盘已中断。");
