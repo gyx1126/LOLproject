@@ -27,4 +27,23 @@ foreach ($log in $logs) {
         throw "日志缺少日期或必要栏目 $($log.Name)"
     }
 }
-'文档入口与每日记录检查通过'
+$route = '架构审查与路线图.md'
+$docs = Join-Path $root 'docs'
+$plan = Get-Content -LiteralPath (Join-Path $docs $route) -Raw -Encoding utf8
+$steps = Get-Content -LiteralPath (Join-Path $docs '步骤.md') -Raw -Encoding utf8
+if (-not $guide.Contains("](docs/$route)") -or -not $readme.Contains("](docs/$route)") -or
+    -not $steps.Contains("]($route)")) { throw '缺少架构路线图入口' }
+foreach ($item in @('业务需求','架构演进','技术选型','求职价值','工程验证','过度设计检查')) {
+    if (-not $guide.Contains("**$item**")) { throw "缺少主动审查要求 $item" }
+}
+foreach ($item in @('Java 后端','AI Agent','已实现能力与风险','验收标准','P0','P1','P2','暂缓理由')) {
+    if (-not $plan.Contains($item)) { throw "路线图缺少 $item" }
+}
+foreach ($link in [regex]::Matches($plan, '\]\(([^)]+\.md)\)')) {
+    $target = $link.Groups[1].Value
+    if (-not (Test-Path -LiteralPath (Join-Path $docs $target) -PathType Leaf)) {
+        throw "路线图链接无效 $target"
+    }
+}
+if ([regex]::Matches($steps, '(?m)^\| 下一步 \|').Count -ne 1) { throw '开发步骤应明确一个下一步' }
+'文档入口、架构路线与每日记录检查通过'
