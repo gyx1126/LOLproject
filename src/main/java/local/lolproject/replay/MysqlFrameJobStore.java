@@ -94,10 +94,16 @@ final class MysqlFrameJobStore implements FrameJobStore, CatalogDatabase {
             if (outbox != null) FrameOutbox.enqueue(c, row.id(), true, System.currentTimeMillis());
             return Optional.empty();
         }
-        update(c, "UPDATE frame_jobs SET state='RUNNING',token=?,lease_until=UTC_TIMESTAMP(6)+INTERVAL 90 SECOND "
-                + "WHERE id=?", token, row.id());
+        int seconds = outbox == null ? 90 : RabbitLease.SECONDS;
+        update(c, "UPDATE frame_jobs SET state='RUNNING',token=?,lease_until=UTC_TIMESTAMP(6)+INTERVAL ? SECOND "
+                + "WHERE id=?", token, seconds, row.id());
         return Optional.of(new Claim(new FrameJob(row.id(), row.replayId(), row.atMs(),
                 FrameJob.State.RUNNING, null), token));
+    }
+
+    boolean renew(Claim claim) {
+        return transaction(pool, c -> update(c, "UPDATE frame_jobs SET lease_until=UTC_TIMESTAMP(6)+INTERVAL ? SECOND"
+                + OWNER, RabbitLease.SECONDS, claim.job().id(), claim.token()) == 1);
     }
 
     @Override

@@ -19,15 +19,17 @@ final class RabbitFrames {
     private Connection connection;
     private Channel publisher;
     private long sweep;
+    private final RabbitLease lease;
 
     RabbitFrames(MysqlFrameJobStore store, FrameWorker worker, RabbitSettings settings) {
         this.store = store;
         this.worker = worker;
         this.settings = settings;
+        this.lease = new RabbitLease(store, settings.consumers());
     }
 
     void run() {
-        try {
+        try (lease) {
             while (!Thread.currentThread().isInterrupted()) {
                 try {
                     connect();
@@ -107,7 +109,7 @@ final class RabbitFrames {
             return;
         }
         try {
-            store.claim(job, event).ifPresent(worker::process);
+            store.claim(job, event).ifPresent(claim -> lease.process(claim, worker));
             // Success, persisted retry/dead letter, stale receipt or duplicate.
             channel.basicAck(tag, false);
         } catch (RuntimeException | IOException failure) {

@@ -51,6 +51,13 @@ class RabbitFramesIT {
                 public byte[] extract(Path p, long at) { throw new AssertionError(); }
                 public byte[] extractQueued(Path p, long at) throws IOException {
                     if (at == 2 && failures.incrementAndGet() <= 3) throw new IOException("temporary");
+                    if (at == 5) {
+                        try { Thread.sleep(17000); }
+                        catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            throw new IOException(e);
+                        }
+                    }
                     decoded.incrementAndGet();
                     return new byte[]{7};
                 }
@@ -77,11 +84,13 @@ class RabbitFramesIT {
             })).orElseThrow();
             transaction(pool, c -> update(c, "UPDATE frame_jobs SET lease_until=UTC_TIMESTAMP(6)-INTERVAL 1 SECOND WHERE id=?",
                     abandoned.id()));
+            assertFalse(store.renew(stale));
             var wait = await().atMost(Duration.ofSeconds(20));
             jobs.start();
             try {
                 wait.until(() -> store.result(first.id()).isPresent() && store.result(legacy.id()).isPresent()
                         && store.result(abandoned.id()).isPresent());
+                assertFalse(store.renew(stale));
                 assertFalse(store.complete(stale, new byte[]{99}));
                 assertArrayEquals(new byte[]{7}, jobs.result(abandoned.id()));
                 var props = new AMQP.BasicProperties.Builder().messageId(reserved.id().toString()).build();
@@ -98,6 +107,9 @@ class RabbitFramesIT {
                 assertEquals(poison.id(), jobs.submit(video, 2).id());
                 wait.until(() -> store.result(poison.id()).isPresent());
                 assertEquals(4, decoded.get());
+                var slow = jobs.submit(video, 5);
+                await().atMost(Duration.ofSeconds(30)).until(() -> store.result(slow.id()).isPresent());
+                assertEquals(5, decoded.get());
                 assertArrayEquals(new byte[]{7}, jobs.result(first.id()));
                 wait.until(() -> transaction(pool, c -> {
                     try (var s = c.createStatement(); var r = s.executeQuery("SELECT COUNT(*) FROM frame_outbox")) {

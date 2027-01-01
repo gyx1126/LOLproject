@@ -111,7 +111,7 @@ $env:JAVA_HOME = (Resolve-Path .\.local-tools\jdk).Path
 
 ## SQLite 与 MySQL 两种模式
 
-多 Worker 可选用 [RabbitMQ 抽帧队列](docs/RabbitMQ队列.md)，包含启用、回退和实录压测结果。默认仍用数据库队列。
+多 Worker 可选用 [RabbitMQ 抽帧队列](docs/RabbitMQ队列.md)，包含启用、回退和实录压测结果。默认仍用数据库队列。多进程测试见[双进程故障演练](docs/双进程故障演练.md)。
 
 日常单机使用继续双击 `start-all.cmd`，不需要安装 MySQL。希望两个 Java 进程分担同一队列时，可按[任务库迁移和回退](docs/任务库迁移.md)切换。切换涉及抽帧任务、PNG 和录像索引。录像名称、时长、大小、分辨率和导入时间随任务库保存。原始视频继续放在本机录像目录，两个进程必须能访问同一份文件。
 
