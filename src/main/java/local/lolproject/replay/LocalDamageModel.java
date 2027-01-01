@@ -1,72 +1,70 @@
 package local.lolproject.replay;
 
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
-import java.util.Map;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.langchain4j.data.message.*;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.output.FinishReason;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 @Component
-class LocalDamageModel {
-    enum Source { CHAMPION, MINION, TURRET, UNKNOWN }
-    record Finding(Source source, int hitFrame, boolean sameTarget, boolean clearHit, boolean mixed) {}
-
-    private static final String PROMPT = """
-            按顺序看五张英雄联盟截图。判断画面中被观察英雄的掉血来源。
-            玩家视角追踪底部面板英雄，回放追踪左下角选中英雄。无法对应英雄时 sameTarget=false。
-            仅当可见攻击从明确来源命中该英雄时 clearHit=true。附近有敌人、小兵、塔或特效都不能证明命中。
-            hitFrame 填命中画面编号 1 到 5，无证据填 0。多个可能来源填 mixed=true。
-            source 仅填 CHAMPION、MINION、TURRET 或 UNKNOWN。有歧义时填 UNKNOWN。
-            """;
+class LocalDamageModel implements DamageModel {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(LocalDamageModel.class);
     private final ObjectMapper json;
-    private final HttpClient client = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY)
-            .connectTimeout(Duration.ofSeconds(3)).build();
+    private final ChatModel chat;
+    private final String prompt;
 
-    LocalDamageModel(ObjectMapper json) {
+    LocalDamageModel(ObjectMapper json, ChatModel chat) {
         this.json = json;
-    }
-
-    Finding classify(List<byte[]> frames) throws IOException, InterruptedException {
-        var content = new ArrayList<Map<String, ?>>();
-        for (byte[] frame : frames) {
-            String url = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(frame);
-            content.add(Map.of("type", "image_url", "image_url", Map.of("url", url)));
+        this.chat = chat;
+        try {
+            prompt = new ClassPathResource("prompts/damage.txt").getContentAsString(StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
-        content.add(Map.of("type", "text", "text", PROMPT));
-        var flag = Map.of("type", "boolean");
-        var properties = Map.of("source", Map.of("type", "string", "enum", Source.values()),
-                "hitFrame", Map.of("type", "integer"), "sameTarget", flag, "clearHit", flag, "mixed", flag);
-        var schema = Map.of("type", "object", "properties", properties, "required", properties.keySet(),
-                "additionalProperties", false);
-        var payload = Map.of("model", "local-vision", "temperature", 0, "max_tokens", 128,
-                "response_format", Map.of("type", "json_schema", "schema", schema),
-                "messages", List.of(Map.of("role", "user", "content", content)));
-        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:18081/v1/chat/completions"))
-                .timeout(Duration.ofSeconds(120)).header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(payload))).build();
-        var response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
-        if (response.statusCode() != 200) throw new IOException("Model unavailable");
-        return parse(json.readTree(response.body()));
     }
 
-    Finding parse(JsonNode response) throws IOException {
-        var choice = response.at("/choices/0");
-        if (!"stop".equals(choice.path("finish_reason").asText())) throw new IOException("Incomplete answer");
+    @Override
+    public Finding classify(List<byte[]> frames) throws IOException, InterruptedException {
+        if (frames.size() != 5) throw new IOException("Expected five frames");
+        var content = new ArrayList<Content>();
+        for (byte[] frame : frames) {
+            content.add(ImageContent.from(Base64.getEncoder().encodeToString(frame), "image/jpeg"));
+        }
+        content.add(TextContent.from(prompt));
+        long start = System.nanoTime();
+        boolean valid = false;
+        try {
+            var answer = chat.chat(UserMessage.from(content));
+            if (answer.finishReason() != FinishReason.STOP) throw new IOException("Incomplete answer");
+            var result = parse(answer.aiMessage().text());
+            valid = true;
+            return result;
+        } catch (RuntimeException e) {
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+            throw new IOException("Local inference failed", e);
+        } finally {
+            LOG.info("damage inference valid={} elapsedMs={}", valid, (System.nanoTime() - start) / 1_000_000);
+        }
+    }
+
+    Finding parse(String answer) throws IOException {
+        if (answer == null) throw new IOException("Missing answer");
         var data = json.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-                .readTree(choice.at("/message/content").asText());
-        if (data == null || !data.path("source").isTextual() || !data.path("hitFrame").isInt()
+                .with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY).readTree(answer);
+        if (data == null || data.size() != 5 || !data.path("source").isTextual() || !data.path("hitFrame").isInt()
                 || !data.path("sameTarget").isBoolean() || !data.path("clearHit").isBoolean()
                 || !data.path("mixed").isBoolean()) throw new IOException("Invalid model answer");
+        int index = data.path("hitFrame").intValue();
+        if (index < 0 || index > 5) throw new IOException("Invalid hit frame");
         return json.treeToValue(data, Finding.class);
     }
 }

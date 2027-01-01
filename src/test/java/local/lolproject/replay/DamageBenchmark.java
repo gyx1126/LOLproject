@@ -21,7 +21,7 @@ class DamageBenchmark {
     private final List<Window> windows = new ArrayList<>();
     private final ObjectMapper json = new ObjectMapper();
     private final FfmpegFrameExtractor extractor = new FfmpegFrameExtractor("");
-    private final LocalDamageModel model = spy(new LocalDamageModel(json));
+    private final LocalDamageModel model = spy(new LocalDamageModel(json, new LocalVisionChat(json)));
 
     @Test
     void replayLocalLabels() throws Exception {

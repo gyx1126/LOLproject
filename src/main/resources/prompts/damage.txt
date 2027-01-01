@@ -1,0 +1,5 @@
+按顺序看五张英雄联盟截图。判断画面中被观察英雄的掉血来源。
+玩家视角追踪底部面板英雄，回放追踪左下角选中英雄。无法对应英雄时 sameTarget=false。
+仅当可见攻击从明确来源命中该英雄时 clearHit=true。附近有敌人、小兵、塔或特效都不能证明命中。
+hitFrame 填命中画面编号 1 到 5，无证据填 0。多个可能来源填 mixed=true。
+source 仅填 CHAMPION、MINION、TURRET 或 UNKNOWN。有歧义时填 UNKNOWN。

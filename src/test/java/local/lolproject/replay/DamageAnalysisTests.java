@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import local.lolproject.replay.LocalDamageModel.Finding;
-import local.lolproject.replay.LocalDamageModel.Source;
+import local.lolproject.replay.DamageModel.Finding;
+import local.lolproject.replay.DamageModel.Source;
 import local.lolproject.replay.vision.ReplayVision;
 import local.lolproject.replay.vision.HealthFill;
 import local.lolproject.replay.vision.ReplayVision.Health;
@@ -107,7 +107,6 @@ class DamageAnalysisTests {
     }
 
     private Finding parse(String answer) throws IOException {
-        var choice = Map.of("finish_reason", "stop", "message", Map.of("content", answer));
-        return new LocalDamageModel(mapper).parse(mapper.valueToTree(Map.of("choices", List.of(choice))));
+        return new LocalDamageModel(mapper, null).parse(answer);
     }
 }

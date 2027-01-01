@@ -38,10 +38,10 @@ class DamageAnalysis {
     private final Semaphore slot = new Semaphore(1);
     private final VideoFrames media;
     private final VideoFrames.Results jobs;
-    private final LocalDamageModel model;
+    private final DamageModel model;
     private final ReplayVision vision;
 
-    DamageAnalysis(VideoFrames media, VideoFrames.Results jobs, ReplayVision vision, LocalDamageModel model) {
+    DamageAnalysis(VideoFrames media, VideoFrames.Results jobs, ReplayVision vision, DamageModel model) {
         this.media = media;
         this.jobs = jobs;
         this.vision = vision;
@@ -131,16 +131,16 @@ class DamageAnalysis {
         return evaluate(model.classify(frames), evidence).from(Origin.MODEL);
     }
 
-    static Result evaluate(LocalDamageModel.Finding finding, DamageEvidence evidence) {
+    static Result evaluate(DamageModel.Finding finding, DamageEvidence evidence) {
         int index = finding.hitFrame() - 1;
         if (!finding.sameTarget() || !finding.clearHit() || finding.mixed()
-                || finding.source() == LocalDamageModel.Source.UNKNOWN) {
+                || finding.source() == DamageModel.Source.UNKNOWN) {
             return evidence.result("未知", "未能确认同一英雄受到单一来源的清晰命中。");
         }
         if (!evidence.dropsAt(index)) {
             return evidence.result("未知", "命中附近缺少相邻血条下降证据。");
         }
-        if (finding.source() == LocalDamageModel.Source.MINION
+        if (finding.source() == DamageModel.Source.MINION
                 && evidence.frames().get(index).observation().wave() != ReplayVision.Wave.BOTH) {
             return evidence.result("未知", "无法核对命中时双方小兵的位置。");
         }
