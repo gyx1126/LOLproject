@@ -38,10 +38,15 @@ class ReviewWorkflow {
         long duration = catalog.durationMs(replay);
         if (duration <= 0 || start < 0 || start >= duration)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请在有效录像范围内选择起点。");
+        return window(replay, start, duration - 1, context, focus);
+    }
+
+    Result window(UUID replay, long start, long end, TradeAgent.Context context, String focus)
+            throws IOException, InterruptedException {
         if (!slot.tryAcquire())
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "已有自动复盘正在运行，请稍后再试。");
         try {
-            return scan(replay, start, duration - 1, context, focus);
+            return scan(replay, start, end, context, focus);
         } finally {
             slot.release();
         }

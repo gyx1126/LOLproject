@@ -89,4 +89,5 @@ export function setupReports(open) {
     document.getElementById("report-refresh").onclick = filter;
     document.addEventListener("report-saved", filter);
     filter();
+    return show;
 }

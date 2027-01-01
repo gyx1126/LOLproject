@@ -229,3 +229,6 @@ progress {
 .knowledge p { margin: 6px 0; line-height: 1.6; }
 .knowledge a, .knowledge small { color: #a9dabc; font-size: 14px; }
 #knowledge-import pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: #131c17; }
+#match-bar { vertical-align: middle; width: min(100%, 220px); }
+#match-segments article { border-top: 1px solid #496453; padding: 12px 0; }
+#match-segments button { margin: 4px 8px 0 0; }

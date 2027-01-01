@@ -1,3 +1,4 @@
+import { setupMatch } from './match.js';
 import { setupKnowledgeImport } from "./knowledge.js";
 import { setupAutoReview } from './auto-review.js';
 import { setupLibrary } from "./library.js";
@@ -40,10 +41,12 @@ const refreshLibrary = setupLibrary((item, atMs) => {
 
 let pendingTime;
 let loadPreview;
-setupReports((item, atMs) => {
+const showReport = setupReports((item, atMs) => {
     showReplay(item, atMs, false);
     playback.scrollIntoView({ block: "start" });
 });
+
+const resetMatch = setupMatch(video, showReport);
 
 function showReplay(item, atMs, preview = true) {
     loadPreview = preview;
@@ -60,6 +63,7 @@ function showReplay(item, atMs, preview = true) {
     tradeReview.reset(replayId);
     resetBatch(replayId);
     resetAuto(replayId);
+    resetMatch(replayId);
     playback.hidden = false;
     document.querySelector("#playback-heading").textContent = "回看录像 · " + item.name;
     video.src = item.videoUrl ?? `/api/replays/${item.id}/video`;
