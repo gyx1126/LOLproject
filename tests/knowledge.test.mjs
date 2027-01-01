@@ -25,3 +25,19 @@ test("old reports remain readable, missing evidence produces no cited cards", t 
     assert.match(box.items[1].items[1].textContent, /关键词/);
     assert.equal(box.items[1].items[2].items[3].tag, "small");
 });
+
+test("manual import reports changes and unlocks the button after invalid input", async t => {
+    const { setupKnowledgeImport } = await import("../src/main/resources/static/knowledge.js");
+    const button = { addEventListener(_, fn) { this.click = fn; } };
+    const status = {};
+    const request = t.mock.method(globalThis, "fetch", async () =>
+        Response.json({ files: 1, total: 28, added: 1, removed: 0, reusedVectors: 27 }));
+    setupKnowledgeImport(button, status);
+    await button.click();
+    assert.deepEqual(request.mock.calls[0].arguments, ["/api/knowledge/reload", { method: "POST" }]);
+    assert.match(status.textContent, /新增 1 条.*复用 27/);
+    request.mock.mockImplementation(async () => new Response(null, { status: 422 }));
+    await button.click();
+    assert.match(status.textContent, /失败/);
+    assert.equal(button.disabled, false);
+});

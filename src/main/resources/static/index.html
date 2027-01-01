@@ -130,6 +130,18 @@
                     </label>
                 </div>
             </details>
+            <details id="knowledge-import">
+                <summary>更新本地知识库</summary>
+                <p>将符合模板的 Markdown 文件放入项目的 data/knowledge 文件夹，再点击更新。删除文件后再次更新会移除对应的本地知识，旧报告不变。</p>
+                <pre># 英雄全名 | 来源名称 | https://example.org/guide
+
+## 技能
+
+一条可核对的机制。
+&gt; 在录像中如何核对。</pre>
+                <button type="button" id="knowledge-reload">更新知识库</button>
+                <span id="knowledge-message" role="status"></span>
+            </details>
             <label>复盘关注点（可选，仅用于知识排序） <input id="knowledge-focus" maxlength="64" placeholder="例如：流血叠层、护盾"></label>
             <div class="row">
                 <button type="button" id="auto-review" disabled>从当前时间自动复盘</button>

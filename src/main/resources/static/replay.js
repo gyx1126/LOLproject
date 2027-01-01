@@ -1,3 +1,4 @@
+import { setupKnowledgeImport } from "./knowledge.js";
 import { setupAutoReview } from './auto-review.js';
 import { setupLibrary } from "./library.js";
 import { setupReports } from "./reports.js";
@@ -265,3 +266,6 @@ async function extractFrame(replayId, atMs, signal, status) {
     signal.throwIfAborted();
     return job;
 }
+
+
+setupKnowledgeImport(document.querySelector("#knowledge-reload"), document.querySelector("#knowledge-message"));

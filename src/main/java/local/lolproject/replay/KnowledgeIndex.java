@@ -5,34 +5,66 @@ import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.model.embedding.onnx.bgesmallzhv15q.BgeSmallZhV15QuantizedEmbeddingModel;
 import java.io.IOException;
 import java.util.*;
+import java.nio.file.Path;
+import org.springframework.beans.factory.annotation.Value;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import static local.lolproject.replay.KnowledgeRanker.Mode;
 
-/** Small immutable local corpus. Vector failures never disable replay analysis. */
+/** Small reloadable local corpus. Vector failures never disable replay analysis. */
 @Component
 final class KnowledgeIndex {
     record Card(String category, String hero, String fact, String check, String source, String url, String condition) {
         String text() { return hero + category + fact + check; }
     }
-    record Match(Card card, double score) {}
     record Hits(String mode, List<Card> cards) {}
-    private final List<Card> cards;
+    record Update(int files, int total, int added, int removed, int reusedVectors) {}
+    private final KnowledgeDocuments documents;
+    private KnowledgeDocuments.Dataset data;
+    private KnowledgeRanker ranker;
     private final Supplier<EmbeddingModel> factory;
     private EmbeddingModel model;
-    private List<float[]> vectors;
+    private final Map<String, float[]> vectors = new HashMap<>();
     private boolean offline;
 
     @Autowired
+    KnowledgeIndex(ObjectMapper mapper, @Value("${replay.knowledge-dir:data/knowledge}") String directory) throws IOException {
+        this(mapper, () -> new BgeSmallZhV15QuantizedEmbeddingModel(Runnable::run), Path.of(directory));
+    }
+
     KnowledgeIndex(ObjectMapper mapper) throws IOException {
         this(mapper, () -> new BgeSmallZhV15QuantizedEmbeddingModel(Runnable::run));
     }
 
     KnowledgeIndex(ObjectMapper mapper, Supplier<EmbeddingModel> factory) throws IOException {
+        this(mapper, factory, null);
+    }
+
+    KnowledgeIndex(ObjectMapper mapper, Supplier<EmbeddingModel> factory, Path directory) throws IOException {
         this.factory = factory;
-        try (var in = KnowledgeIndex.class.getResourceAsStream("/knowledge.json")) {
-            cards = List.of(mapper.readValue(in, Card[].class));
+        documents = new KnowledgeDocuments(mapper, directory);
+        data = documents.base();
+        ranker = new KnowledgeRanker(data.cards());
+        try { reload(); }
+        catch (IOException invalid) {
+            org.slf4j.LoggerFactory.getLogger(KnowledgeIndex.class).warn("Local knowledge invalid; using bundled cards");
         }
+    }
+
+    synchronized Update reload() throws IOException {
+        var next = documents.read(data);
+        var old = new HashSet<>(data.cards());
+        int kept = (int) next.cards().stream().filter(old::contains).count();
+        if (!data.cards().equals(next.cards())) {
+            var replacement = new KnowledgeRanker(next.cards());
+            var keys = new HashSet<>(next.cards().stream().map(Card::text).toList());
+            vectors.keySet().retainAll(keys);
+            ranker = replacement;
+        }
+        data = next;
+        return new Update(next.files().size(), next.cards().size(), next.cards().size() - kept,
+                old.size() - kept, vectors.size());
     }
 
     private float[] embed(String text) {
@@ -42,10 +74,8 @@ final class KnowledgeIndex {
     private float[] vector(String query) {
         if (offline) return null;
         try {
-            if (model == null) {
-                model = factory.get();
-                vectors = cards.stream().map(c -> embed(c.text())).toList();
-            }
+            if (model == null) model = factory.get();
+            for (var card : data.cards()) vectors.computeIfAbsent(card.text(), this::embed);
             return embed("为这个句子生成表示以用于检索相关文章：" + query);
         } catch (RuntimeException | LinkageError unavailable) {
             offline = true;
@@ -55,28 +85,21 @@ final class KnowledgeIndex {
         }
     }
 
-    synchronized Hits search(String query, Set<String> heroes, boolean waves) {
-        var q = vector(query);
-        var words = pairs(query);
-        var ranked = new ArrayList<Match>();
-        for (int i = 0; i < cards.size(); i++) {
-            var card = cards.get(i);
-            if (card.hero().isEmpty() ? !waves : !heroes.contains(card.hero())) continue;
-            var tokens = pairs(card.text());
-            int total = words.size() + tokens.size();
-            tokens.retainAll(words);
-            double lexical = 2.0 * tokens.size() / Math.max(total, 1);
-            double score = q == null ? lexical : 0.65 * cosine(q, vectors.get(i)) + 0.35 * lexical;
-            ranked.add(new Match(card, score));
-        }
-        ranked.sort(Comparator.comparingDouble(Match::score).reversed());
-        return new Hits(q == null ? "KEYWORD" : "HYBRID", ranked.stream().map(Match::card).toList());
+    Hits search(String query, Set<String> heroes, boolean waves) {
+        return search(query, heroes, waves, Mode.RERANK);
     }
 
-    private static Set<String> pairs(String text) {
-        var result = new HashSet<String>();
-        for (int i = 1; i < text.length(); i++) result.add(text.substring(i - 1, i + 1));
-        return result;
+    synchronized Hits search(String query, Set<String> heroes, boolean waves, Mode mode) {
+        var q = mode == Mode.BM25 ? null : vector(query);
+        var candidates = new ArrayList<Card>();
+        var similarity = new HashMap<Card, Double>();
+        for (var card : data.cards()) {
+            if (card.hero().isEmpty() ? !waves : !heroes.contains(card.hero())) continue;
+            candidates.add(card);
+            if (q != null) similarity.put(card, cosine(q, vectors.get(card.text())));
+        }
+        return new Hits(q == null ? "KEYWORD" : "HYBRID",
+                ranker.rank(query, candidates, similarity, q == null ? Mode.BM25 : mode));
     }
 
     private static double cosine(float[] a, float[] b) {

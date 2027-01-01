@@ -37,3 +37,23 @@ export function renderKnowledge(container, advice) {
     }
     container.append(section);
 }
+
+export function setupKnowledgeImport(button, status) {
+    button.addEventListener("click", async () => {
+        button.disabled = true;
+        status.textContent = "正在检查本地文档…";
+        try {
+            const response = await fetch("/api/knowledge/reload", { method: "POST" });
+            if (!response.ok) {
+                status.textContent = "更新失败，请检查文件大小、标题、空行和来源格式。";
+                return;
+            }
+            const update = await response.json();
+            status.textContent = `本地文件 ${update.files} 份，共 ${update.total} 条知识。新增 ${update.added} 条，移除 ${update.removed} 条，复用 ${update.reusedVectors} 个向量。`;
+        } catch {
+            status.textContent = "未收到更新结果，请检查本机服务。";
+        } finally {
+            button.disabled = false;
+        }
+    });
+}

@@ -25,7 +25,7 @@ class GameKnowledge {
         if (result.origin() == DamageAnalysis.Origin.UNAVAILABLE || "未知".equals(result.cause())
                 || result.times().size() < 2) return unknown();
         boolean minions = result.cause().contains("小兵");
-        var heroes = new HashSet<>(List.of(context.hero(), context.opponent()));
+        var heroes = new HashSet<>(List.of(KnowledgeRanker.canonical(context.hero()), KnowledgeRanker.canonical(context.opponent())));
         heroes.remove("");
         String question = focus.isBlank() ? context.hero() + "对线" + context.opponent() + context.lane() + result.cause()
                 + (minions ? "敌方小兵转火集火弹道攻击目标" : "技能换血强势期") : focus;
