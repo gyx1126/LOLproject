@@ -67,6 +67,7 @@ class DamageAnalysis {
             var initial = review.before().observation().fill();
             boolean cropped = initial != null && initial.width() == 80;
             var practice = new ArrayList<PracticeScene>();
+            var views = new ArrayList<PlayerField.View>();
             boolean player = initial != null && initial.width() == 470 && span >= 1200 && span <= 1600;
             int intervals = player || (cropped && span <= 1600) ? 8 : 4;
             for (int i = 0; i <= intervals; i++) {
@@ -82,7 +83,9 @@ class DamageAnalysis {
                 var observation = vision.inspect(image);
                 evidence.add(new TradeReview.Evidence(time, observation));
                 if (player) {
-                    practice.add(PlayerField.inspect(image));
+                    var view = PlayerField.observe(image);
+                    views.add(view);
+                    practice.add(view.scene());
                     if (i % 2 != 0) continue;
                 }
                 var previous = scenes.isEmpty() ? null : scenes.getLast().target();
@@ -98,6 +101,8 @@ class DamageAnalysis {
                         return new MinionRefinement.Sample(vision.inspect(extra), PlayerField.inspect(extra));
                     });
                 }
+                var tower = PlayerTowerTrack.find(views, sequence);
+                if (tower.isPresent()) return tower.get();
                 // The model expects five images. Keep hit indices aligned with their original times.
                 sequence = new DamageEvidence(List.of(evidence.get(0), evidence.get(2), evidence.get(4),
                         evidence.get(6), evidence.get(8)));

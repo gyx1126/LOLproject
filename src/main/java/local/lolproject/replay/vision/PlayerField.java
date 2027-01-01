@@ -8,7 +8,13 @@ public final class PlayerField {
     private PlayerField() {}
 
     public static PracticeScene inspect(BufferedImage source) {
-        if (!PlayerHud.supports(source)) return null;
+        return observe(source).scene();
+    }
+
+    public record View(PracticeScene scene, TowerLock lock) {}
+
+    public static View observe(BufferedImage source) {
+        if (!PlayerHud.supports(source)) return new View(null, new TowerLock(null, true));
         var image = new BufferedImage(1280, 720, BufferedImage.TYPE_INT_RGB);
         var g = image.createGraphics();
         try {
@@ -18,6 +24,7 @@ public final class PlayerField {
         } finally {
             g.dispose();
         }
-        return PracticeScene.inspect(image, OverheadBar.find(image));
+        var scene = PracticeScene.inspect(image, OverheadBar.find(image));
+        return new View(scene, TowerLock.inspect(image, scene));
     }
 }

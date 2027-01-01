@@ -46,6 +46,7 @@ class DamageBenchmark {
             }
         }
         var predictions = new ArrayList<Prediction>();
+        long started = System.nanoTime();
         for (var sample : samples) {
             Path file = listed ? Path.of(videos.get(Integer.parseInt(sample.video().substring(1)) - 1))
                     : Path.of(System.getProperty("video" + sample.video()));
@@ -58,8 +59,12 @@ class DamageBenchmark {
         var checks = controls(predictions);
         System.out.println(checks);
         System.out.println(metrics.summary());
-        json.writerWithDefaultPrettyPrinter().writeValue(root.resolve("report.json").toFile(),
-                Map.of("controls", checks, "metrics", metrics, "summary", metrics.summary(), "predictions", predictions,
+        long elapsed = (System.nanoTime() - started) / 1_000_000;
+        var output = System.getProperty("damage.output");
+        var report = output == null ? root.resolve("report.json")
+                : Files.createDirectories(Path.of(output)).resolve(mode + ".json");
+        json.writerWithDefaultPrettyPrinter().writeValue(report.toFile(),
+                Map.of("elapsedMs", elapsed, "controls", checks, "metrics", metrics, "summary", metrics.summary(), "predictions", predictions,
                         "windows", windows));
         org.junit.jupiter.api.Assertions.assertEquals(0, checks.falseAlarms(), "未受击对照出现误报");
     }
