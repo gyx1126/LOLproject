@@ -58,6 +58,17 @@ class ReportStore {
         });
     }
 
+    List<Summary> recentForReplay(UUID replayId) {
+        return database.catalog(false, c -> {
+            var items = new ArrayList<Summary>();
+            try (var s = bind(c, "SELECT " + SUMMARY + " FROM replay_reports WHERE replay_id=?"
+                    + " ORDER BY created_at DESC,id DESC LIMIT 3", replayId); var rows = s.executeQuery()) {
+                while (rows.next()) items.add(summary(rows));
+            }
+            return List.copyOf(items);
+        });
+    }
+
     static Query query(Filter f) {
         var terms = new ArrayList<String>();
         var args = new ArrayList<Object>();

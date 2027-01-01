@@ -80,6 +80,13 @@ class ReplayCatalog {
         }
     }
 
+    long durationMs(UUID id) {
+        return db.catalog(false, c -> {
+            Video video = find(c, id);
+            return video == null ? 0L : video.durationMs();
+        });
+    }
+
     boolean known(UUID id) { return db.catalog(false, c -> find(c, id) != null); }
 
     void registerLegacy(Video video) {

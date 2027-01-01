@@ -1,3 +1,4 @@
+import { setupAutoReview } from './auto-review.js';
 import { setupLibrary } from "./library.js";
 import { setupReports } from "./reports.js";
 import { setupBatch } from "./batch.js";
@@ -25,6 +26,7 @@ const tradeReview = createTradeReview((atMs) => {
     video.focus();
     seekStatus.textContent = `已跳转到 ${formatPosition(atMs)}。`;
 });
+const resetAuto = setupAutoReview(video);
 const resetBatch = setupBatch(video, extractFrame, tradeReview.reviewCandidate);
 let replayId;
 let frameRequest;
@@ -56,6 +58,7 @@ function showReplay(item, atMs, preview = true) {
     pendingTime = atMs;
     tradeReview.reset(replayId);
     resetBatch(replayId);
+    resetAuto(replayId);
     playback.hidden = false;
     document.querySelector("#playback-heading").textContent = "回看录像 · " + item.name;
     video.src = item.videoUrl ?? `/api/replays/${item.id}/video`;
