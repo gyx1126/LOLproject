@@ -30,7 +30,7 @@
 
 提交前检查本仓库的 `user.name` 和 `user.email`。使用 `gyx1126` 和用户为本仓库配置的 GitHub 提交邮箱。若身份缺失，先确认配置。
 
-推送前用 `git remote get-url --push origin` 核对目标是 [gyx1126/LOLproject](https://github.com/gyx1126/LOLproject)。每次开发改动通过验收后，提交、推送并核对远端提交。
+推送前用 `git remote get-url --push origin` 核对目标是 [gyx1126/League-Replay-Agent](https://github.com/gyx1126/League-Replay-Agent)。每次开发改动通过验收后，提交、推送并核对远端提交。
 
 ## 每日日志
 

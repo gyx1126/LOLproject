@@ -6,7 +6,7 @@ foreach ($path in @('agents.md', 'docs/需求.md', 'docs/技术.md', 'docs/技�
         throw "缺少文档或入口链接 $path"
     }
 }
-foreach ($requirement in @('user.name', 'user.email', 'git remote get-url --push origin', 'https://github.com/gyx1126/LOLproject')) {
+foreach ($requirement in @('user.name', 'user.email', 'git remote get-url --push origin', 'https://github.com/gyx1126/League-Replay-Agent')) {
     if (-not $guide.Contains($requirement)) {
         throw "缺少 Git 提交和推送指引 $requirement"
     }
@@ -47,3 +47,12 @@ foreach ($link in [regex]::Matches($plan, '\]\(([^)]+\.md)\)')) {
 }
 if ([regex]::Matches($steps, '(?m)^\| 下一步 \|').Count -ne 1) { throw '开发步骤应明确一个下一步' }
 '文档入口、架构路线与每日记录检查通过'
+foreach ($item in @('https://github.com/gyx1126/League-Replay-Agent.git','start.cmd','start-all.cmd','http://127.0.0.1:8080','FFmpeg','docs/使用手册.md')) {
+    if (!$readme.Contains($item)) { throw "快速启动缺少 $item" }
+}
+foreach ($page in @('README.md','docs/使用手册.md')) {
+    $path = Join-Path $root $page
+    foreach ($link in [regex]::Matches((Get-Content $path -Raw -Encoding utf8),'\]\((?!https?:|#)([^)]+)\)')) {
+        if (!(Test-Path -LiteralPath (Join-Path (Split-Path $path) $link.Groups[1].Value))) { throw "无效链接 $link" }
+    }
+}
