@@ -34,7 +34,7 @@ final class ReportCache implements AutoCloseable {
         if (!password.isEmpty()) config.password(password);
         var pool = new org.apache.commons.pool2.impl.GenericObjectPoolConfig<Connection>();
         pool.setMaxWait(java.time.Duration.ofMillis(100));
-        redis = new JedisPooled(pool, new HostAndPort("127.0.0.1", port), config.build());
+        redis = new JedisPooled(pool, new HostAndPort(System.getenv().getOrDefault("REPLAY_REDIS_HOST", "127.0.0.1"), port), config.build());
     }
 
     boolean bypassed() { return System.nanoTime() - retryAt < 0; }

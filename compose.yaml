@@ -1,0 +1,15 @@
+name: league-replay-lite
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 40s
+    environment:
+      REPLAY_STORE: sqlite
+    ports:
+      - "127.0.0.1:${REPLAY_PORT:-18080}:8080"
+    volumes:
+      - videos:/app/data
+volumes:
+  videos: {}

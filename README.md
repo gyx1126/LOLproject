@@ -35,6 +35,19 @@
 
 ## 快速启动
 
+### Docker 快速体验（可选）
+
+已有 Docker Engine、Compose v2 和 Buildx 的 Linux / WSL 用户，在项目根目录执行以下任一命令。镜像内提供 Java、FFmpeg 和前端，首次构建需要联网。
+
+| 部署方式 | 一键启动 | 停止并保留数据 |
+| --- | --- | --- |
+| 轻量版 · SQLite | `sh deploy.sh lite` | `sh deploy.sh lite down` |
+| 完整后端 · MySQL + Redis + RabbitMQ | `sh deploy.sh full` | `sh deploy.sh full down` |
+
+健康检查通过后打开 [本地容器页面](http://127.0.0.1:18080/)。两种模式默认使用同一端口，切换前请先停止当前模式。数据卷相互独立，不读取宿主机录像库。完整版首次启动会生成本地凭据文件 `.env.full`，请勿上传或删除。视觉大模型不随容器启动，需要时使用下方 Windows 模型模式。详见 [Docker 部署与验收](docs/Docker部署.md)。
+
+**原有 Windows 用法保持不变。** 不使用 Docker 时按以下步骤操作。
+
 ### 1. 准备 Windows 环境
 
 安装 **JDK 21、Maven 3.9 和 [FFmpeg](https://ffmpeg.org/download.html)**，加入 PATH。打开新的 PowerShell，确认以下命令能显示版本。

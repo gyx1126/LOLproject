@@ -59,7 +59,7 @@ final class RabbitFrames {
 
     private void connect() throws Exception {
         var factory = new ConnectionFactory();
-        factory.setHost("127.0.0.1");
+        factory.setHost(System.getenv().getOrDefault("REPLAY_RABBIT_HOST", "127.0.0.1"));
         factory.setPort(settings.port());
         factory.setUsername(System.getenv().getOrDefault("REPLAY_RABBIT_USER", "guest"));
         factory.setPassword(System.getenv().getOrDefault("REPLAY_RABBIT_PASSWORD", "guest"));

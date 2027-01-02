@@ -1,0 +1,62 @@
+name: league-replay-full
+services:
+  app:
+    environment:
+      REPLAY_STORE: mysql
+      REPLAY_MYSQL_URL: jdbc:mysql://mysql:3306/replay?sslMode=REQUIRED
+      REPLAY_MYSQL_USER: replay
+      REPLAY_MYSQL_PASSWORD: ${DB_PASS:?Set DB_PASS}
+      REPLAY_REDIS_ENABLED: "true"
+      REPLAY_REDIS_HOST: redis
+      REPLAY_REDIS_PASSWORD: ${CACHE_PASS:?Set CACHE_PASS}
+      REPLAY_RABBIT_ENABLED: "true"
+      REPLAY_RABBIT_HOST: rabbit
+      REPLAY_RABBIT_USER: replay
+      REPLAY_RABBIT_PASSWORD: ${QUEUE_PASS:?Set QUEUE_PASS}
+    depends_on:
+      mysql: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      rabbit: {condition: service_healthy}
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: replay
+      MYSQL_USER: replay
+      MYSQL_PASSWORD: ${DB_PASS:?Set DB_PASS}
+      MYSQL_ROOT_PASSWORD: ${ROOT_PASS:?Set ROOT_PASS}
+    volumes:
+      - database:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h 127.0.0.1 -u replay replay -e 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  redis:
+    image: redis:7.4
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${CACHE_PASS:?Set CACHE_PASS}
+    command: ["redis-server", "--requirepass", "${CACHE_PASS:?Set CACHE_PASS}", "--save", ""]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  rabbit:
+    image: rabbitmq:4
+    hostname: rabbit
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: replay
+      RABBITMQ_DEFAULT_PASS: ${QUEUE_PASS:?Set QUEUE_PASS}
+    volumes:
+      - messages:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 8s
+      retries: 18
+volumes:
+  database: {}
+  messages: {}
