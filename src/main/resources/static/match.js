@@ -1,3 +1,4 @@
+import { followMatch } from "./match-stream.js";
 import { formatPosition } from "./replay-display.js";
 
 export function summary(state, progress, message) {
@@ -61,7 +62,19 @@ export function setupMatch(video, showReport) {
         }
     }
 
-    async function request(method) {
+    let unsubscribe;
+    globalThis.addEventListener?.("pagehide", () => {
+        unsubscribe?.();
+        clearTimeout(timer);
+        active?.abort();
+        active = null;
+    });
+    globalThis.addEventListener?.("pageshow", event => {
+        if (event.persisted && id) request("GET");
+    });
+
+    async function request(method, poll = false) {
+        unsubscribe?.();
         clearTimeout(timer);
         active?.abort();
         const controller = active = new AbortController();
@@ -80,13 +93,16 @@ export function setupMatch(video, showReport) {
             const result = await response.json();
             if (active !== controller || result.replayId !== id) return;
             draw(result);
-            if (running) timer = setTimeout(() => request("GET"), 1500);
+            if (running && runId && !poll && globalThis.EventSource &&
+                    new URLSearchParams(globalThis.location?.search).get("progress") !== "poll") {
+                unsubscribe = followMatch(id, runId, draw, () => request("GET", true));
+            } else if (running) timer = setTimeout(() => request("GET", true), 1500);
         } catch (error) {
             if (controller !== active) return;
             status.textContent = error.message;
             stopping = false;
             start.disabled = false;
-            if (running) timer = setTimeout(() => request("GET"), 3000);
+            if (running || method === "GET") timer = setTimeout(() => request("GET", poll), 3000);
         }
     }
 
