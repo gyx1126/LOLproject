@@ -15,6 +15,11 @@ class ReviewWorkflow {
     record Result(List<TradeReview.Evidence> samples, DamageAnalysis.Result damage,
                   List<ReportStore.Summary> history, UUID reportId, List<String> steps, GameKnowledge.Advice advice) {}
 
+    @org.springframework.beans.factory.annotation.Autowired
+    ReviewLoop loop;
+    @org.springframework.beans.factory.annotation.Value("${replay.agent.loop:false}")
+    boolean loopEnabled;
+
     private final ReviewTools tools;
     private final TradeAgent agent;
     private final ReplayCatalog catalog;
@@ -82,8 +87,19 @@ class ReviewWorkflow {
                     var advice = GameKnowledge.unknown();
                     if (result.origin() != DamageAnalysis.Origin.UNAVAILABLE) {
                         var trade = agent.analyze(review, context);
-                        advice = knowledge.advise(context, result, trade.example(), focus);
-                        steps.add(advice.mode().equals("SKIPPED") ? "证据不足，跳过知识检索"
+                        if (loopEnabled) {
+                            var outcome = loop.run(replay, review, result, context, trade.example(), focus, 15000);
+                            steps.addAll(outcome.trace());
+                            var d = outcome.damage();
+                            result = new DamageAnalysis.Result(d.cause(), d.detail() + " [Loop "
+                                    + String.join(" → ", outcome.trace()) + "]", d.times(), d.health(),
+                                    d.fills(), d.contactMs(), d.origin());
+                            advice = outcome.advice();
+                        }
+                        if (!loopEnabled || advice == null)
+                            advice = knowledge.advise(context, result, trade.example(), focus);
+                        if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+                        steps.add(advice.mode().equals("SKIPPED") ? "本次未检索知识"
                                 : "检索本机知识，选取 " + advice.cards().size() + " 条参考");
                         saved = writer.save(replay, new ReportStore.Snapshot(previous, id, context,
                                 trade, result, advice));

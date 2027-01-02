@@ -71,7 +71,30 @@ final class LocalVisionChat implements ChatModel {
         }
     }
 
+    String choose(List<String> allowed, String state) throws IOException, InterruptedException {
+        String rule = allowed.contains("RAG")
+                ? "已有视觉归因，尚未检索。请选 RAG 检索有出处的建议，只有来源未知时才选 END。"
+                : "证据不足且可补帧优先 SAMPLE，已补帧优先 VERIFY，已有来源优先 RAG，"
+                + "证据冲突或无法继续选 END。只输出动作。";
+        var prompt = "选择一个复盘动作。" + rule + "状态：" + state;
+        var schema = Map.of("type", "object", "properties", Map.of("action",
+                Map.of("type", "string", "enum", allowed)), "required", List.of("action"),
+                "additionalProperties", false);
+        var payload = Map.of("model", "local-vision", "temperature", 0, "max_tokens", 24,
+                "response_format", Map.of("type", "json_schema", "schema", schema),
+                "messages", List.of(Map.of("role", "user", "content", prompt)));
+        var answer = send(json.writeValueAsBytes(payload), false).aiMessage().text();
+        var node = json.reader().with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                .with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY).readTree(answer);
+        if (node.size() != 1 || !node.path("action").isTextual()) throw new IOException("Invalid action");
+        return node.get("action").textValue();
+    }
+
     private ChatResponse send(byte[] body) throws IOException, InterruptedException {
+        return send(body, true);
+    }
+
+    private ChatResponse send(byte[] body, boolean retry) throws IOException, InterruptedException {
         long deadline = System.nanoTime() + timeout.toNanos();
         for (int attempt = 1; ; attempt++) {
             long left = deadline - System.nanoTime();
@@ -82,7 +105,7 @@ final class LocalVisionChat implements ChatModel {
             var response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
             int status = response.statusCode();
             LOG.info("local-vision attempt={} status={}", attempt, status);
-            if (attempt == 1 && (status == 429 || status == 503) && deadline - System.nanoTime() > 250_000_000L) {
+            if (retry && attempt == 1 && (status == 429 || status == 503) && deadline - System.nanoTime() > 250_000_000L) {
                 Thread.sleep(250);
                 continue;
             }

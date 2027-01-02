@@ -92,4 +92,19 @@ class ReviewWorkflowTests {
         frame(7800, Health.HIGH);
         assertEquals("未知", workflow.run(video, 7800, context).damage().cause());
     }
+
+    @Test void loopFailureKeepsFixedEvidenceAndSavesOnlyOnce() throws Exception {
+        frame(0, Health.HIGH);
+        frame(1600, Health.LOW);
+        var result = new DamageAnalysis.Result("未知","不清晰",List.of(),List.of(),List.of(),null);
+        when(damage.analyze(any(),any(),any(),any())).thenReturn(result);
+        workflow.loopEnabled = true;
+        workflow.loop = mock(ReviewLoop.class);
+        when(workflow.loop.run(any(),any(),any(),any(),any(),any(),anyLong()))
+                .thenReturn(new ReviewLoop.Outcome(result,null,List.of("E0","回退固定流程")));
+        var out = workflow.run(video,0,context);
+        assertEquals("未知",out.damage().cause());
+        assertEquals("SKIPPED",out.advice().mode());
+        verify(reports).save(eq(video),argThat(s -> s.damage().detail().contains("E0")));
+    }
 }
