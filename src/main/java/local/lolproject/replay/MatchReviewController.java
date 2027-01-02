@@ -23,6 +23,13 @@ class MatchReviewController {
     @DeleteMapping
     MatchRunStore.Status cancel(@PathVariable UUID id, @RequestParam(required = false) UUID runId) { return reviews.cancel(id, runId); }
 
+    @ExceptionHandler(ResponseStatusException.class)
+    org.springframework.http.ResponseEntity<org.springframework.http.ProblemDetail> error(ResponseStatusException e) {
+        var response = org.springframework.http.ResponseEntity.status(e.getStatusCode());
+        if (e.getStatusCode().value() == 429) response.header("Retry-After", "5");
+        return response.body(e.getBody());
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
     MatchRunStore.Status start(@PathVariable UUID id, @RequestParam(defaultValue = "") String hero,

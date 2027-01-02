@@ -6,7 +6,6 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -20,15 +19,19 @@ class FfmpegFrameExtractor implements VideoFrames.Decoder {
     private static final Path PORTABLE_FFMPEG = Path.of(".local-tools", "ffmpeg", "ffmpeg.exe");
 
     private final FfmpegProcess process;
-    private final Semaphore slot;
+    private final DecodeBudget budget;
 
     FfmpegFrameExtractor(String configuredExecutable) {
         this(configuredExecutable, new RabbitSettings(false, 5672, "lol.frames", 1, 1));
     }
 
+    FfmpegFrameExtractor(String executable, RabbitSettings settings) {
+        this(executable, new DecodeBudget(settings));
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
-    FfmpegFrameExtractor(@Value("${replay.ffmpeg:}") String configuredExecutable, RabbitSettings settings) {
-        slot = new Semaphore(settings.enabled() ? settings.consumers() : 1, true);
+    FfmpegFrameExtractor(@Value("${replay.ffmpeg:}") String configuredExecutable, DecodeBudget budget) {
+        this.budget = budget;
         process = new FfmpegProcess(resolveExecutable(configuredExecutable));
     }
 
@@ -48,20 +51,11 @@ class FfmpegFrameExtractor implements VideoFrames.Decoder {
     }
 
     private byte[] extract(Path replay, long atMs, int waitSeconds) throws IOException {
-        boolean acquired;
-        try {
-            acquired = slot.tryAcquire(waitSeconds, TimeUnit.SECONDS);
+        try (var permit = budget.acquire(waitSeconds, TimeUnit.SECONDS)) {
+            return decode(replay, atMs);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "抽帧任务已中断。", interrupted);
-        }
-        if (!acquired) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "正在抽帧，请稍后重试。");
-        }
-        try {
-            return decode(replay, atMs);
-        } finally {
-            slot.release();
         }
     }
 

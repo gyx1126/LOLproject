@@ -76,7 +76,7 @@ export function setupMatch(video, showReport) {
             const response = await fetch("/api/replays/" + id + "/match-review?" + params,
                 { method, cache: "no-store", signal: controller.signal });
             if (active !== controller) return;
-            if (!response.ok) throw Error(response.status === 429 ? "整局复盘队列已满，请稍后再试。" : "请求未完成，请检查录像或服务。");
+            if (!response.ok) throw Error(response.status === 429 ? "整局复盘繁忙，请在 5 秒后重试。" : "请求未完成，请检查录像或服务。");
             const result = await response.json();
             if (active !== controller || result.replayId !== id) return;
             draw(result);

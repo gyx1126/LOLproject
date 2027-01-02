@@ -20,6 +20,7 @@ class MatchRunStore {
     record Lease(UUID run, UUID token, Input input, MatchScanner.Progress progress, List<MatchScanner.Window> plan) {}
     private static final long TTL = 15000;
     private final boolean mysql;
+    private final TokenBucket submissions = new TokenBucket(4, 5_000_000_000L, System::nanoTime);
 
     MatchRunStore(CatalogDatabase db, ObjectMapper json) {
         this.db = db;
@@ -92,6 +93,8 @@ class MatchRunStore {
                 if (rows.next() && rows.getInt(1) >= 9)
                     throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "整局任务已满");
             }
+            if (!submissions.take())
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "复盘提交过快，请在 5 秒后重试。");
             update(c, "INSERT INTO match_runs(run_id,replay_id,active_key,owner_id,heartbeat,parameters,state,message)"
                     + " VALUES(?,?,?,?,0,?,'QUEUED','等待复盘…')", proposed, input.replayId(), key, proposed, parameters);
             return new Status(input.replayId(), "QUEUED", null, "等待复盘…", proposed);

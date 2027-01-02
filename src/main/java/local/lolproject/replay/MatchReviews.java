@@ -19,8 +19,11 @@ class MatchReviews {
     private final ObjectMapper mapper;
     private final MatchRunStore store;
     private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor();
-    private final ScheduledExecutorService heartbeat = Executors.newSingleThreadScheduledExecutor();
+    private final ScheduledThreadPoolExecutor heartbeat = new ScheduledThreadPoolExecutor(1);
     private volatile boolean closed;
+    private volatile ActiveReview active;
+    @org.springframework.beans.factory.annotation.Value("${replay.match.timeout-seconds:1800}")
+    long timeoutSeconds = 1800;
 
     MatchReviews(ReplayFiles files, ReplayCatalog catalog, MatchScanner scanner, ObjectMapper mapper,
                  MatchRunStore store) {
@@ -29,6 +32,7 @@ class MatchReviews {
         this.scanner = scanner;
         this.mapper = mapper;
         this.store = store;
+        heartbeat.setRemoveOnCancelPolicy(true);
         executor.scheduleWithFixedDelay(this::poll, 300, 1000, TimeUnit.MILLISECONDS);
     }
 
@@ -53,7 +57,10 @@ class MatchReviews {
     Status cancel(UUID id, UUID run) {
         var current = store.find(id, run);
         if (current == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "没有运行中的任务");
-        return store.stop(id, current.runId());
+        var stopped = store.stop(id, current.runId());
+        var running = active;
+        if (running != null && running.run().equals(stopped.runId())) running.interrupt();
+        return stopped;
     }
 
     synchronized Status start(UUID id, TradeAgent.Context context, String focus) {
@@ -79,8 +86,17 @@ class MatchReviews {
     private void execute(MatchRunStore.Lease lease) {
         var input = lease.input();
         var id = input.replayId();
-        var renewal = heartbeat.scheduleWithFixedDelay(() -> store.renew(lease), 4, 4, TimeUnit.SECONDS);
+        var running = new ActiveReview(lease.run());
+        active = running;
+        var renewal = heartbeat.scheduleWithFixedDelay(() -> {
+            if (!store.renew(lease)) running.interrupt();
+        }, 4, 4, TimeUnit.SECONDS);
+        var timeout = heartbeat.schedule(() -> {
+            try { store.save(lease, "FAILED", null, "整局复盘超时，请稍后重新生成。"); }
+            finally { running.interrupt(); }
+        }, Math.max(1, timeoutSeconds), TimeUnit.SECONDS);
         try {
+            if (!store.renew(lease)) return;
             var result = scanner.scan(id, catalog.durationMs(id), input.context(), input.focus(),
                     new MatchCheckpoint(store, lease));
             if (!closed) store.save(lease, "DONE", result, "采样完成");
@@ -92,7 +108,10 @@ class MatchReviews {
             org.slf4j.LoggerFactory.getLogger(MatchReviews.class).warn("整局任务失败 {}", lease.run(), failure);
             if (!closed) store.save(lease, "FAILED", null, "复盘中断，请重新开始。");
         } finally {
+            running.detach();
+            active = null;
             renewal.cancel(false);
+            timeout.cancel(false);
         }
     }
 

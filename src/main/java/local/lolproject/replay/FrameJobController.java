@@ -22,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 class FrameJobController {
     private final FrameJobs jobs;
+    private final TokenBucket requests = new TokenBucket(4, 500_000_000L, System::nanoTime);
     private final FrameObservations observations;
 
     FrameJobController(FrameJobs jobs, FrameObservations observations) {
@@ -34,7 +35,7 @@ class FrameJobController {
         if (atMs < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "录像时间不能小于零。");
         }
-        JobView view = JobView.from(jobs.submit(replayId, atMs));
+        JobView view = JobView.from(jobs.submit(replayId, atMs, requests.take() ? 4 : 0));
         HttpStatus status = view.state() == FrameJob.State.SUCCEEDED ? HttpStatus.OK : HttpStatus.ACCEPTED;
         return ResponseEntity.status(status).location(view.statusUrl()).cacheControl(CacheControl.noStore()).body(view);
     }
@@ -60,8 +61,13 @@ class FrameJobController {
     }
 
     @ExceptionHandler(ResponseStatusException.class)
-    ProblemDetail requestFailed(ResponseStatusException failure) {
-        return failure.getBody();
+    ResponseEntity<ProblemDetail> requestFailed(ResponseStatusException failure) {
+        var response = ResponseEntity.status(failure.getStatusCode());
+        if (failure.getStatusCode().value() == 429) {
+            response.header("Retry-After", "1");
+            failure.getBody().setDetail("抽帧繁忙，请在 1 秒后重试。");
+        }
+        return response.body(failure.getBody());
     }
 
     record JobView(UUID id, long atMs, FrameJob.State state, URI statusUrl, URI resultUrl, String error) {

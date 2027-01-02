@@ -18,9 +18,11 @@ class HudSampler {
     private final ReplayVision vision;
     private final String executable;
     private final boolean enabled;
+    private final DecodeBudget budget;
 
-    HudSampler(ReplayFiles files, ReplayCatalog catalog, ReplayVision vision,
+    HudSampler(ReplayFiles files, ReplayCatalog catalog, ReplayVision vision, DecodeBudget budget,
                @Value("${replay.ffmpeg:}") String executable, @Value("${replay.match.adaptive:true}") boolean enabled) {
+        this.budget = budget;
         this.files = files;
         this.catalog = catalog;
         this.vision = vision;
@@ -63,17 +65,19 @@ class HudSampler {
                         "-i", files.require(id).toString(), "-map", "0:v:0", "-an", "-vf", filter,
                         "-fps_mode", "passthrough", "-enc_time_base", "1:1000", "-c:v", "png",
                         "-frame_pts", "1", "-frames:v", String.valueOf(limit), dir.resolve("%010d.png").toString()));
-                var process = new ProcessBuilder(args).redirectError(ProcessBuilder.Redirect.DISCARD)
-                        .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
-                try {
-                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(keys ? 90 : 20);
-                    while (!process.waitFor(500, TimeUnit.MILLISECONDS)) {
-                        checkpoint.run();
-                        if (System.nanoTime() > deadline) return List.of();
+                try (var permit = budget.acquire(30, TimeUnit.SECONDS)) {
+                    var process = new ProcessBuilder(args).redirectError(ProcessBuilder.Redirect.DISCARD)
+                            .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+                    try {
+                        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(keys ? 90 : 20);
+                        while (!process.waitFor(500, TimeUnit.MILLISECONDS)) {
+                            checkpoint.run();
+                            if (System.nanoTime() > deadline) return List.of();
+                        }
+                        if (process.exitValue() != 0) return List.of();
+                    } finally {
+                        if (process.isAlive()) process.destroyForcibly().onExit().join();
                     }
-                    if (process.exitValue() != 0) return List.of();
-                } finally {
-                    if (process.isAlive()) process.destroyForcibly().onExit().join();
                 }
                 try (var paths = Files.list(dir)) {
                     var ordered = paths.sorted().toList();

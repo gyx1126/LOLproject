@@ -51,8 +51,12 @@ class FrameJobs implements VideoFrames.Results {
     }
 
     FrameJob submit(UUID replayId, long atMs) {
+        return submit(replayId, atMs, PENDING_LIMIT);
+    }
+
+    FrameJob submit(UUID replayId, long atMs, int limit) {
         frames.require(replayId);
-        FrameJob job = store.submit(replayId, atMs, PENDING_LIMIT).orElseThrow(
+        FrameJob job = store.submit(replayId, atMs, limit).orElseThrow(
                 () -> new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "抽帧队列已满，请稍后重试。"));
         if (job.state() == FrameJob.State.QUEUED) wakeups.offer(true);
         return job;
