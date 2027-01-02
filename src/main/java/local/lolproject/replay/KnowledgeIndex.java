@@ -52,6 +52,8 @@ final class KnowledgeIndex {
         }
     }
 
+    List<Card> bundled() { return documents.base().cards(); }
+
     synchronized Update reload() throws IOException {
         var next = documents.read(data);
         var old = new HashSet<>(data.cards());

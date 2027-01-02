@@ -12,6 +12,12 @@ final class KnowledgeRanker {
             Map.entry("诺手", "德莱厄斯"));
     static String canonical(String hero) { return ALIASES.getOrDefault(hero, hero); }
 
+    static String normalize(String query) {
+        query = query.replace("武器大师", "贾克斯");
+        for (var alias : ALIASES.entrySet()) query = query.replace(alias.getKey(), alias.getValue());
+        return query;
+    }
+
     private final Map<Card, Map<String, Integer>> terms = new HashMap<>();
     private final Map<String, Integer> frequency = new HashMap<>();
     private final Map<Card, Integer> sizes = new HashMap<>();
@@ -66,8 +72,7 @@ final class KnowledgeRanker {
 
     List<Card> rank(String query, List<Card> pool, Map<Card, Double> semantic, Mode mode) {
         if (mode == Mode.ALIAS || mode == Mode.RERANK) {
-            query = query.replace("武器大师", "贾克斯");
-            for (var alias : ALIASES.entrySet()) query = query.replace(alias.getKey(), alias.getValue());
+            query = normalize(query);
         }
         var words = tokenize(query).keySet();
         var pairs = pairs(query);

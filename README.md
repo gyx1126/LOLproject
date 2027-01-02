@@ -168,3 +168,5 @@ $env:JAVA_HOME = (Resolve-Path .\.local-tools\jdk).Path
 ### 可控 Agent Loop（实验功能）
 
 默认使用固定复盘。要试用，请在本地模型已启动、原 Java 后端已停止时，在项目 PowerShell 终端设置 `$env:REPLAY_AGENT_LOOP="true"` 再运行 `.\start.cmd`。导入玩家录像，定位掉血前约一秒，点「从当前时间自动复盘」，展开步骤查看动作。停止服务并移除该变量或新开终端重新启动可恢复默认。详见[预算和评测](docs/AgentLoop.md)。
+
+填写复盘关注点时，页面只展示一条符合问题和来源约束的建议。版本冲突或依据不足时显示未知。参见[建议评测](docs/建议评测.md)和[面试能力审查](docs/面试能力审查.md)。
