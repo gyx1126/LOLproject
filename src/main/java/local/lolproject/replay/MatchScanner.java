@@ -74,12 +74,15 @@ class MatchScanner {
 
     Progress scan(UUID id, long duration, TradeAgent.Context context, String focus, Consumer<Progress> update)
             throws IOException, InterruptedException {
+        MatchCheckpoint checkpoint = update instanceof MatchCheckpoint cp ? cp : null;
+        if (checkpoint != null && checkpoint.lease.plan() != null)
+            return resume(id, context, focus, update, checkpoint, checkpoint.lease.plan(), checkpoint.lease.progress());
         var coarse = hud == null ? List.<Evidence>of() : hud.coarse(id, duration,
                 () -> update.accept(new Progress(0, 0, 0, 0, List.of())));
         boolean adaptive = !coarse.isEmpty();
         var times = adaptive ? coarse.stream().map(Evidence::atMs).toList() : times(duration);
         var windows = new ArrayList<Window>();
-        var segments = new ArrayList<Segment>();
+
         Evidence previous = null;
         int sampled = 0, unknown = 0;
         for (long time : times) {
@@ -91,11 +94,21 @@ class MatchScanner {
         }
         var events = MatchEvents.merge(windows);
         var selected = MatchEvents.select(events, duration);
-        int extra = 0;
         var status = new Progress(sampled, times.size(), unknown, events.size(), List.of(),
-                windows.size(), selected.size(), extra, adaptive);
+                windows.size(), selected.size(), 0, adaptive);
+        if (checkpoint != null) checkpoint.store.plan(checkpoint.lease, selected, status);
+        return resume(id, context, focus, update, checkpoint, selected, status);
+    }
+
+    private Progress resume(UUID id, TradeAgent.Context context, String focus, Consumer<Progress> update,
+                            MatchCheckpoint checkpoint, List<Window> selected, Progress status)
+            throws IOException, InterruptedException {
+        var segments = new ArrayList<>(status.segments());
+        int extra = status.extraSamples();
+        boolean adaptive = status.adaptive();
         update.accept(status);
-        for (var window : selected) {
+        for (int index = segments.size(); index < selected.size(); index++) {
+            var window = selected.get(index);
             if (Thread.interrupted()) throw new InterruptedException();
             Optional<Window> target = Optional.of(window);
             if (adaptive && window.after().atMs() - window.before().atMs() > 1600) {
@@ -105,18 +118,19 @@ class MatchScanner {
                 target = MatchEvents.locate(window, dense);
             }
             update.accept(status);
-            segments.add(target.isPresent() ? inspect(id, target.get(), context, focus)
+            segments.add(target.isPresent() ? inspect(id, target.get(), context, focus, checkpoint)
                     : new Segment(window.before().atMs(), window.after().atMs(), window.before().atMs(),
                             "未知", "加密采样未能确认连续下降。", null));
             segments.sort(Comparator.comparingLong(Segment::startMs));
-            status = new Progress(sampled, times.size(), unknown, events.size(), List.copyOf(segments),
-                    windows.size(), selected.size(), extra, adaptive);
-            update.accept(status);
+            status = new Progress(status.sampled(), status.total(), status.unreadable(), status.candidates(),
+                    List.copyOf(segments), status.rawDrops(), selected.size(), extra, adaptive);
+            if (checkpoint != null) checkpoint.commit(index, status);
+            else update.accept(status);
         }
         return status;
     }
 
-    private Segment inspect(UUID id, Window window, TradeAgent.Context context, String focus)
+    private Segment inspect(UUID id, Window window, TradeAgent.Context context, String focus, MatchCheckpoint checkpoint)
             throws IOException, InterruptedException {
         var left = window.before();
         var right = window.after();
@@ -133,7 +147,8 @@ class MatchScanner {
             if (early && (!late || new Window(left, mid).loss() >= new Window(mid, right).loss())) right = mid;
             else left = mid;
         }
-        var result = workflow.window(id, left.atMs(), right.atMs(), context, focus);
+        var result = checkpoint == null ? workflow.window(id, left.atMs(), right.atMs(), context, focus)
+                : workflow.window(id, left.atMs(), right.atMs(), context, focus, checkpoint);
         var damage = result.damage();
         return new Segment(left.atMs(), right.atMs(), damage.contactMs() == null ? left.atMs() : damage.contactMs(),
                 damage.cause(), damage.detail(), result.reportId());

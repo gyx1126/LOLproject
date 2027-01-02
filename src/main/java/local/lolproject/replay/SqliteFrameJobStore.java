@@ -131,7 +131,7 @@ class SqliteFrameJobStore implements FrameJobStore, CatalogDatabase, AutoCloseab
         });
     }
 
-    private <T> T write(MysqlQueue.Work<T> work) {
+    synchronized <T> T write(MysqlQueue.Work<T> work) {
         try {
             connection.setAutoCommit(false);
             try {

@@ -43,16 +43,23 @@ class ReviewWorkflow {
 
     Result window(UUID replay, long start, long end, TradeAgent.Context context, String focus)
             throws IOException, InterruptedException {
+        return window(replay, start, end, context, focus, reports::save);
+    }
+
+    interface Writer { UUID save(UUID replay, ReportStore.Snapshot snapshot) throws IOException; }
+
+    Result window(UUID replay, long start, long end, TradeAgent.Context context, String focus, Writer writer)
+            throws IOException, InterruptedException {
         if (!slot.tryAcquire())
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "已有自动复盘正在运行，请稍后再试。");
         try {
-            return scan(replay, start, end, context, focus);
+            return scan(replay, start, end, context, focus, writer);
         } finally {
             slot.release();
         }
     }
 
-    private Result scan(UUID replay, long start, long end, TradeAgent.Context context, String focus)
+    private Result scan(UUID replay, long start, long end, TradeAgent.Context context, String focus, Writer writer)
             throws IOException, InterruptedException {
         var steps = new ArrayList<String>();
         var samples = new ArrayList<TradeReview.Evidence>();
@@ -78,7 +85,7 @@ class ReviewWorkflow {
                         advice = knowledge.advise(context, result, trade.example(), focus);
                         steps.add(advice.mode().equals("SKIPPED") ? "证据不足，跳过知识检索"
                                 : "检索本机知识，选取 " + advice.cards().size() + " 条参考");
-                        saved = reports.save(replay, new ReportStore.Snapshot(previous, id, context,
+                        saved = writer.save(replay, new ReportStore.Snapshot(previous, id, context,
                                 trade, result, advice));
                         steps.add("保存复盘报告");
                     }

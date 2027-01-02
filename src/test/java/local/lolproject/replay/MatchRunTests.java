@@ -27,19 +27,21 @@ class MatchRunTests {
                 var store = i % 2 == 0 ? a : b;
                 tasks.add(pool.submit(() -> {
                     gate.await(10, TimeUnit.SECONDS);
-                    return store.submit(input, UUID.randomUUID(), true, true).runId();
+                    return store.submit(input, UUID.randomUUID()).runId();
                 }));
             }
             for (var f : tasks) ids.add(f.get(15, TimeUnit.SECONDS));
         }
         assertEquals(1, ids.size());
         var first = ids.iterator().next();
+        var lease = a.claim();
+        assertEquals(first, lease.run());
         assertEquals("STOPPED", b.stop(input.replayId(), first).state());
-        assertFalse(a.save(first, "DONE", null, ""));
-        assertFalse(b.save(first, "DONE", null, ""));
-        var second = a.submit(input, UUID.randomUUID(), true, true);
+        assertThrows(CancellationException.class, () -> a.save(lease, "DONE", null, ""));
+        assertFalse(a.renew(lease));
+        var second = a.submit(input, UUID.randomUUID());
         assertNotEquals(first, second.runId());
-        assertTrue(a.save(second.runId(), "DONE", null, "完成"));
+        a.save(a.claim(), "DONE", null, "完成");
         assertEquals("STOPPED", b.find(input.replayId(), first).state());
     }
 
@@ -62,21 +64,21 @@ class MatchRunTests {
             var service = new MatchReviews(files, null, null, mapper, store);
             assertEquals("旧版", service.status(id).message());
             service.close();
-            store.submit(input, finished, true, true);
-            store.save(finished, "DONE", new MatchScanner.Progress(5, 5, 1, 2, List.of()), "完成");
-            store.submit(input, abandoned, true, true);
-            store.save(abandoned, "RUNNING", new MatchScanner.Progress(2, 5, 0, 1, List.of()), "");
+            store.submit(input, finished);
+            store.save(store.claim(), "DONE", new MatchScanner.Progress(5, 5, 1, 2, List.of()), "完成");
+            store.submit(input, abandoned);
+            store.save(store.claim(), "RUNNING", new MatchScanner.Progress(2, 5, 0, 1, List.of()), "");
         }
         try (var db = new SqliteFrameJobStore(path)) {
             var store = new MatchRunStore(db, mapper);
             var service = new MatchReviews(files, null, null, mapper, store);
-            assertEquals("FAILED", service.status(id).state());
+            assertEquals("QUEUED", service.status(id).state());
             assertEquals(2, service.status(id, abandoned).progress().sampled());
             assertEquals(5, service.status(id, finished).progress().sampled());
             assertEquals("旧版", service.legacy(id).message());
             assertEquals(legacy, Files.readString(old));
             assertThrows(ResponseStatusException.class, () -> service.status(UUID.randomUUID(), finished));
-            assertNotEquals(abandoned, store.submit(input, UUID.randomUUID(), true, true).runId());
+            assertEquals(abandoned, store.submit(input, UUID.randomUUID()).runId());
             service.close();
         }
     }

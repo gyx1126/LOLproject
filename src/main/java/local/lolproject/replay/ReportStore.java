@@ -39,16 +39,21 @@ class ReportStore {
 
     UUID save(UUID replayId, Snapshot snapshot) throws JsonProcessingException {
         var id = UUID.randomUUID();
-        var review = snapshot.trade().review();
         String body = json.writeValueAsString(snapshot);
         database.catalog(true, c -> {
-            update(c, INSERT, id, replayId, System.currentTimeMillis(),
-                    snapshot.context().hero(), snapshot.context().opponent(), snapshot.damage().cause(),
-                    review.before().atMs(), review.after().atMs(), body);
-            if (database instanceof MysqlFrameJobStore) invalidate(c);
+            insert(c, id, replayId, snapshot, body, database instanceof MysqlFrameJobStore);
             return null;
         });
         return id;
+    }
+
+    static void insert(java.sql.Connection c, UUID id, UUID replayId, Snapshot snapshot, String body,
+                       boolean mysql) throws SQLException {
+        var review = snapshot.trade().review();
+        update(c, INSERT, id, replayId, System.currentTimeMillis(),
+                snapshot.context().hero(), snapshot.context().opponent(), snapshot.damage().cause(),
+                review.before().atMs(), review.after().atMs(), body);
+        if (mysql) invalidate(c);
     }
 
     Optional<Detail> find(UUID id) {

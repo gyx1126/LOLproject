@@ -91,6 +91,7 @@ class MatchScannerTests {
         var service = new MatchReviews(files, catalog, scan, new ObjectMapper(), new MatchRunStore(db, new ObjectMapper()));
         try {
             service.start(id, context, "");
+            await().until(() -> service.status(id).state().equals("RUNNING"));
             assertEquals("RUNNING", service.start(id, context, "").state());
             service.cancel(id, null);
             gate.countDown();

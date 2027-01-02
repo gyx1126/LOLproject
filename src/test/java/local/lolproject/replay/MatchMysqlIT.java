@@ -13,10 +13,8 @@ class MatchMysqlIT {
             MysqlQueue.initialize(a);
             var one = new MatchRunStore(new MysqlFrameJobStore(a), new ObjectMapper());
             var two = new MatchRunStore(new MysqlFrameJobStore(b), new ObjectMapper());
-            try {
-                MatchRunTests.concurrent(one, two);
-                one.heartbeat();
-            } finally { one.close(); two.close(); }
+            MatchRunTests.concurrent(one, two);
+            MatchRecoveryTests.fencing(new MysqlFrameJobStore(a), one, two);
         }
     }
 }
