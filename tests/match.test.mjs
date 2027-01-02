@@ -44,3 +44,28 @@ test("adaptive progress shows the budget and separates extra frames", () => {
     assert.match(summary("RUNNING", {sampled:405, total:405, unreadable:74, adaptive:true,
         extraSamples:24, planned:10, candidates:41, segments:[{}]}), /加密采样 24 帧.*计划细查 10 段.*已细查 1 段/);
 });
+
+test("queued replay cancels its own run and switching videos clears the run id", async t => {
+    const nodes = {};
+    globalThis.document = {
+        querySelector: key => nodes[key] ??= { removeAttribute() {}, replaceChildren() {} },
+        dispatchEvent() {}
+    };
+    t.after(() => { delete globalThis.document; });
+    const calls = [];
+    t.mock.method(globalThis, "fetch", async (url, options) => {
+        calls.push([url, options.method]);
+        return Response.json({ replayId: calls.length === 3 ? "other" : "one",
+            runId: "job1", state: calls.length === 1 ? "QUEUED" : "STOPPED", message: "" });
+    });
+    const reset = setupMatch({}, () => {});
+    reset("one");
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(nodes["#match-start"].textContent, "停止整局复盘");
+    nodes["#match-start"].onclick();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls[1], ["/api/replays/one/match-review?runId=job1", "DELETE"]);
+    reset("other");
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(!calls[2][0].includes("runId"));
+});

@@ -14,14 +14,18 @@ class MatchReviewController {
     MatchReviewController(MatchReviews reviews) { this.reviews = reviews; }
 
     @GetMapping
-    MatchReviews.Status status(@PathVariable UUID id) throws IOException { return reviews.status(id); }
+    MatchRunStore.Status status(@PathVariable UUID id, @RequestParam(required = false) UUID runId)
+            throws IOException { return reviews.status(id, runId); }
+
+    @GetMapping("/legacy")
+    MatchRunStore.Status legacy(@PathVariable UUID id) throws IOException { return reviews.legacy(id); }
 
     @DeleteMapping
-    MatchReviews.Status cancel(@PathVariable UUID id) { return reviews.cancel(id); }
+    MatchRunStore.Status cancel(@PathVariable UUID id, @RequestParam(required = false) UUID runId) { return reviews.cancel(id, runId); }
 
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
-    MatchReviews.Status start(@PathVariable UUID id, @RequestParam(defaultValue = "") String hero,
+    MatchRunStore.Status start(@PathVariable UUID id, @RequestParam(defaultValue = "") String hero,
             @RequestParam(defaultValue = "") String opponent, @RequestParam(defaultValue = "") String patch,
             @RequestParam(defaultValue = "") String focus) {
         if (List.of(hero, opponent, patch, focus).stream().anyMatch(v -> v.length() > 64))

@@ -19,12 +19,14 @@ export function setupMatch(video, showReport) {
     const status = document.querySelector("#match-status");
     const bar = document.querySelector("#match-bar");
     const list = document.querySelector("#match-segments");
-    let id, active, timer, running, stopping;
+    let id, runId, active, timer, running, stopping;
 
     function draw(result) {
         const { state, progress, message } = result;
-        if (running && state !== "RUNNING") document.dispatchEvent(new Event("report-saved"));
-        running = state === "RUNNING";
+        runId = result.runId;
+        const busy = state === "RUNNING" || state === "QUEUED";
+        if (running && !busy) document.dispatchEvent(new Event("report-saved"));
+        running = busy;
         start.disabled = running && stopping;
         start.textContent = running ? "停止整局复盘" : state === "IDLE" ? "生成整局报告" : "重新生成整局报告";
         status.textContent = running && stopping ? "正在等待当前步骤结束…" : summary(state, progress, message);
@@ -64,6 +66,7 @@ export function setupMatch(video, showReport) {
         active?.abort();
         const controller = active = new AbortController();
         const params = new URLSearchParams();
+        if (method !== "POST" && runId) params.set("runId", runId);
         if (method === "POST") {
             for (const field of document.querySelectorAll("#case-context [name]"))
                 if (field.name !== "lane") params.set(field.name, field.value);
@@ -73,7 +76,7 @@ export function setupMatch(video, showReport) {
             const response = await fetch("/api/replays/" + id + "/match-review?" + params,
                 { method, cache: "no-store", signal: controller.signal });
             if (active !== controller) return;
-            if (!response.ok) throw Error(response.status === 429 ? "另有整局任务正在运行。" : "请求未完成，请检查录像或服务。");
+            if (!response.ok) throw Error(response.status === 429 ? "整局复盘队列已满，请稍后再试。" : "请求未完成，请检查录像或服务。");
             const result = await response.json();
             if (active !== controller || result.replayId !== id) return;
             draw(result);

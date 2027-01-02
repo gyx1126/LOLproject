@@ -96,6 +96,7 @@ class SqliteFrameJobStore implements FrameJobStore, CatalogDatabase, AutoCloseab
                     """);
             statement.execute("CREATE INDEX IF NOT EXISTS frame_jobs_queue ON frame_jobs (state, queued_at)");
             ReplayCatalog.create(opened, false);
+            MatchRunStore.create(opened, false);
             FrameDelivery.create(opened, false);
             ReportSchema.create(opened, false);
             // The exclusive process lock guarantees every leftover RUNNING entry has lost its worker.

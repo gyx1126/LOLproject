@@ -87,14 +87,15 @@ class MatchScannerTests {
             update.accept(new MatchScanner.Progress(1, 2, 0, 0, List.of()));
             return null;
         });
-        var service = new MatchReviews(files, catalog, scan, new ObjectMapper());
+        var db = new SqliteFrameJobStore(temp.resolve("test.db").toString());
+        var service = new MatchReviews(files, catalog, scan, new ObjectMapper(), new MatchRunStore(db, new ObjectMapper()));
         try {
             service.start(id, context, "");
             assertEquals("RUNNING", service.start(id, context, "").state());
-            service.cancel(id);
+            service.cancel(id, null);
             gate.countDown();
             await().until(() -> service.status(id).state().equals("STOPPED"));
             verify(scan).scan(eq(id), anyLong(), any(), anyString(), any());
-        } finally { service.close(); }
+        } finally { service.close(); db.close(); }
     }
 }
